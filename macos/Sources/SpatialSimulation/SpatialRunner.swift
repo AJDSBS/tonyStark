@@ -47,11 +47,28 @@ public struct SpatialRunResult {
     public var modeChanges = 0
     public var expectedModeChanges: ClosedRange<Int>
     public var transitions: [TransitionSample] = []
+<<<<<<< HEAD
     /// True HUD angle over the intended one, minus 1, with viewing-angle sizing and with a fixed size.
     public var hudErrors: [Double] = []
     public var hudFixedErrors: [Double] = []
     public var hudClampedFrames = 0
     public var recalibrationFlagged = false
+=======
+    /// True HUD angle over the intended one, minus 1, with viewing-angle sizing on screens whose size the system
+    /// reports, on screens whose size calibration had to estimate, and with a fixed size on all of them.
+    public var hudErrors: [Double] = []
+    public var hudEstimatedSizeErrors: [Double] = []
+    public var hudFixedErrors: [Double] = []
+    public var hudClampedFrames = 0
+    /// Air-trackpad target acquisition, where the user steers the cursor onto the target by eye: the angle at the
+    /// eye between cursor and target once the user holds, and the seconds until the cursor first came within
+    /// `SpatialRunner.acquiredDegrees` (nil when it never did within the time allowed).
+    public var trackpadErrors: [Double] = []
+    public var trackpadErrorPoints: [Double] = []
+    public var trackpadAcquisition: [Double?] = []
+    public var recalibrationFlagged = false
+    public var recalibrationReason: String?
+>>>>>>> origin/capy/phase-4-any-screen
     public var invalidatesCalibration: Bool
     public var calibrated: Bool { calibrationFailure == nil }
 }
@@ -86,6 +103,16 @@ public struct SpatialNoise {
 
 public enum SpatialRunner {
     public static let frameRate = 30.0
+<<<<<<< HEAD
+=======
+    /// The simulated user's visual reaction time, how long they take to close most of an error they see, and how
+    /// long they get to bring the trackpad cursor onto a target before they hold.
+    public static let reactionTime = 0.15
+    public static let steeringTime = 0.35
+    public static let acquisitionTime = 2.0
+    public static let acquiredDegrees = 1.0
+    public static let clutchReachMM = 180.0
+>>>>>>> origin/capy/phase-4-any-screen
     public static let faceRate = 12.0
 
     public static func seed(scene: String, index: Int) -> UInt64 {
@@ -134,6 +161,11 @@ struct SimulatedWorld {
     var occludedUntil = -1.0
     var aimPoint: Vec3?
     var trace: ((String) -> Void)?
+<<<<<<< HEAD
+=======
+    /// Where the fingertip is while the user works the air trackpad, instead of on the line toward `aimPoint`.
+    var handOverride: Vec3?
+>>>>>>> origin/capy/phase-4-any-screen
 
     init(scene: SpatialScene, seed: UInt64, noise: SpatialNoise) {
         self.scene = scene; self.noise = noise
@@ -184,7 +216,12 @@ struct SimulatedWorld {
         let face = latestFace.flatMap { time - $0.time <= 0.15 ? $0 : nil }
         guard pointing, let aim = aimPoint else { return (face, nil, nil) }
         let s = head.sightingPoint(user)
+<<<<<<< HEAD
         let tip = s + (aim - s).normalized * reachInView(from: s, toward: aim) + Vec3(tremor[0].value, tremor[1].value, tremor[2].value)
+=======
+        let tremor = Vec3(tremor[0].value, tremor[1].value, tremor[2].value)
+        let tip = (handOverride ?? s + (aim - s).normalized * reachInView(from: s, toward: aim)) + tremor
+>>>>>>> origin/capy/phase-4-any-screen
         return (face, sensor.observeHand(tip: tip, direction: (aim - s).normalized, user: user), tip)
     }
 
@@ -352,7 +389,11 @@ struct SimulatedWorld {
             return nearest.map { ($0.x, $0.y, $0.display) }
         }
 
+<<<<<<< HEAD
         func frame(pointing: Bool, faceHidden: Bool = false, hold: Bool = false) {
+=======
+        func frame(pointing: Bool, faceHidden: Bool = false, hold: Bool = false, goal: Vec3? = nil) {
+>>>>>>> origin/capy/phase-4-any-screen
             let observed = step(pointing: pointing, faceHidden: faceHidden)
             let output = pointer.update(time: time, face: observed.face, hand: observed.hand, pointing: observed.hand != nil)
             if output == nil { smoother.reset(); smootherDisplay = nil }
@@ -370,7 +411,21 @@ struct SimulatedWorld {
             }
             frames.append(RecordedFrame(time: time, mode: output?.mode, shown: output.map { ($0.x, $0.y) }, final: final, truth: truth,
                                 offset: pointer.handoffOffset))
+<<<<<<< HEAD
             if hold, let truth {
+=======
+            if hold, let goal {
+                result.holdFrames += 1
+                if let final, let output, output.mode == .trackpad, let cursor = physical(final) {
+                    result.holdFramesWithCursor += 1
+                    let eye = head.sightingPoint(user)
+                    result.trackpadErrors.append((cursor.point - eye).angle(to: goal - eye) * 180 / .pi)
+                    let n = cursor.screen.plane.normalized(goal)
+                    let target = cursor.screen.bounds.point(normalized: n.s, n.t)
+                    result.trackpadErrorPoints.append(hypot(final.x - target.x, final.y - target.y))
+                }
+            } else if hold, let truth {
+>>>>>>> origin/capy/phase-4-any-screen
                 result.holdFrames += 1
                 if let final, let output, output.mode != .trackpad, let degrees = angleDegrees(final, truth) {
                     result.holdFramesWithCursor += 1
@@ -400,13 +455,59 @@ struct SimulatedWorld {
                     let distance = head.midpoint.distance(to: real.plane.point(s: n.s, t: n.t))
                     let shown = ViewingAngleSizing.degrees(points: 100 * scale, distanceMM: distance, millimetresPerPoint: real.millimetresPerPoint)
                     let fixed = ViewingAngleSizing.degrees(points: 100, distanceMM: distance, millimetresPerPoint: real.millimetresPerPoint)
+<<<<<<< HEAD
                     result.hudErrors.append(shown / targetDegrees - 1)
+=======
+                    if screen.reportedSize.isGuess {
+                        result.hudEstimatedSizeErrors.append(shown / targetDegrees - 1)
+                    } else {
+                        result.hudErrors.append(shown / targetDegrees - 1)
+                    }
+>>>>>>> origin/capy/phase-4-any-screen
                     result.hudFixedErrors.append(fixed / targetDegrees - 1)
                     if sizer.clamped { result.hudClampedFrames += 1 }
                 }
             }
         }
 
+<<<<<<< HEAD
+=======
+        /// In trackpad mode the user steers by eye, as on a trackpad: the hand moves in a comfortable space in front of
+        /// them, in the direction of the error between cursor and target they saw `SpatialRunner.reactionTime` ago,
+        /// fast enough to close most of it in `SpatialRunner.steeringTime` at the trackpad's typical gain. When the hand
+        /// has travelled `SpatialRunner.clutchReachMM` from where it started, they lower it and start again from there.
+        func steer(to goal: Vec3, hold seconds: Double) {
+            let begin = time
+            var acquired: Double?
+            let gain = pointer.configuration.trackpad.pointsPerMM * 0.8
+            func rest() -> Vec3 {
+                let eye = head.sightingPoint(user)
+                return eye + (Vec3.zero - eye).normalized * 350 + Vec3(0, 120, 0)
+            }
+            var anchor = rest(), offset = Vec3.zero
+            defer { handOverride = nil }
+            while time - begin < SpatialRunner.acquisitionTime + seconds {
+                let eye = head.sightingPoint(user)
+                if let seen = frames.last(where: { $0.time <= time - SpatialRunner.reactionTime })?.final, let cursor = physical(seen) {
+                    if acquired == nil, (cursor.point - eye).angle(to: goal - eye) * 180 / .pi <= SpatialRunner.acquiredDegrees { acquired = time - begin }
+                    let n = cursor.screen.plane.normalized(goal)
+                    let target = cursor.screen.bounds.point(normalized: n.s, n.t)
+                    let step = 1 / SpatialRunner.frameRate / SpatialRunner.steeringTime / gain
+                    offset = offset + Vec3(-(target.x - seen.x) * step, (target.y - seen.y) * step, 0)
+                }
+                if offset.length > SpatialRunner.clutchReachMM {
+                    let lowered = time
+                    while time - lowered < 0.35 { frame(pointing: false) }
+                    anchor = rest(); offset = .zero
+                    continue
+                }
+                handOverride = anchor + offset
+                frame(pointing: true, hold: time - begin >= SpatialRunner.acquisitionTime, goal: goal)
+            }
+            result.trackpadAcquisition.append(acquired)
+        }
+
+>>>>>>> origin/capy/phase-4-any-screen
         func aimAt(_ point: Vec3, hold seconds: Double, faceHidden: Bool) {
             let from = aimPoint ?? point
             let begin = time
@@ -415,6 +516,10 @@ struct SimulatedWorld {
                 frame(pointing: true)
             }
             aimPoint = point
+<<<<<<< HEAD
+=======
+            if pointer.mode == .trackpad, !faceHidden { steer(to: point, hold: seconds); return }
+>>>>>>> origin/capy/phase-4-any-screen
             let holdStart = time
             let hideFrom = random.uniform(0.2, 0.4), hideFor = random.uniform(0.5, 1.0)
             while time - holdStart < seconds {
@@ -474,6 +579,10 @@ struct SimulatedWorld {
             }
         }
         result.recalibrationFlagged = monitor.needsRecalibration
+<<<<<<< HEAD
+=======
+        result.recalibrationReason = monitor.reason.map { String(describing: $0) }
+>>>>>>> origin/capy/phase-4-any-screen
 
         for i in frames.indices.dropFirst() {
             guard let to = frames[i].mode, let from = frames[i - 1].mode, to != from, frames[i].time - frames[i - 1].time < 0.1 else { continue }

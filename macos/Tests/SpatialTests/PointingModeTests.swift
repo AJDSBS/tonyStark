@@ -95,7 +95,10 @@ final class PointingModeTests: XCTestCase {
         XCTAssertFalse(monitor.needsRecalibration)
         monitor.recordSpotCheck(residualDegrees: 3.2)
         monitor.recordSpotCheck(residualDegrees: 3.5)
-        XCTAssertEqual(monitor.reason, .spotCheckDrift(degrees: 3.2))
+        XCTAssertFalse(monitor.needsRecalibration, "a few degrees is spot-check noise, not a reason to nag")
+        monitor.recordSpotCheck(residualDegrees: 6.2)
+        monitor.recordSpotCheck(residualDegrees: 6.5)
+        XCTAssertEqual(monitor.reason, .spotCheckDrift(degrees: 6.2))
         monitor.reset()
         XCTAssertFalse(monitor.needsRecalibration)
     }

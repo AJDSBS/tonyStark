@@ -46,6 +46,27 @@ final class SpatialSimulationTests: XCTestCase {
         }
     }
 
+    /// Given the true distance, the HUD subtends its design angle from 10 to 120 inches. The only exceptions are pairs at the
+    /// legibility floor, where the HUD stays larger than designed and never smaller.
+    func testHUDSizingMathHoldsTheDesignAngle() {
+        let sweep = SpatialBench.hudSizingSweep()
+        XCTAssertEqual(sweep.count, 60)
+        for pair in sweep where pair.clamp == nil { XCTAssertLessThan(abs(pair.errorPercent), 10, "\(pair.name) at \(pair.distanceMM) mm") }
+        for pair in sweep where pair.clamp != nil {
+            XCTAssertLessThan(pair.idealScale, ViewingAngleSizing.Configuration.standard.minimumScale, pair.name)
+            XCTAssertGreaterThanOrEqual(pair.errorPercent, -0.5, pair.name)
+        }
+    }
+
+    /// From across the room the projector is on the air trackpad, and the simulated user can steer onto targets with it.
+    func testProjectorTrackpadReachesTargets() {
+        let scene = SceneLibrary.projector
+        let r = SpatialRunner.run(scene, seed: SpatialRunner.seed(scene: scene.name, index: 0))
+        XCTAssertFalse(r.trackpadErrors.isEmpty)
+        XCTAssertLessThan(LinearAlgebra.median(r.trackpadErrors) ?? .infinity, 1.5)
+        XCTAssertGreaterThan(r.trackpadAcquisition.compactMap { $0 }.count, r.trackpadAcquisition.count / 2)
+    }
+
     func testThrottledFaceTrackingLeavesHandLatencyAlone() {
         for profile in ThrottleProfile.standard {
             let none = ThrottleBench.run(.none, profile: profile, seconds: 20, seed: 1)

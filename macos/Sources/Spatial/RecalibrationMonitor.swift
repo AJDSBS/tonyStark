@@ -13,6 +13,15 @@ import Foundation
 ///   eye scale no longer applies (glasses on or off, a different person).
 ///
 /// A raised reason stays raised until `reset()`, which the app calls after recalibrating or dismissing.
+<<<<<<< HEAD
+=======
+///
+/// The thresholds are conservative, because a false hint is a nag: in the spatial bench a spot-check median of 2.5°
+/// fired in 4 of 48 runs whose calibration was fine (one check can miss by 3–4° on its own), so it is 5°. That
+/// catches a calibration that is grossly wrong, not a gently knocked camera: a webcam turned by 4° on the screen it
+/// sits on turns every ray about a point on that screen, which moves the cursor by only about a degree, inside
+/// spot-check noise. The app does not show a recalibration hint from this monitor yet.
+>>>>>>> origin/capy/phase-4-any-screen
 public struct RecalibrationMonitor: Equatable {
     public enum Reason: Equatable {
         case spotCheckDrift(degrees: Double)
@@ -29,7 +38,11 @@ public struct RecalibrationMonitor: Equatable {
     private var spotChecks: [Double] = []
     private var pointing: [(time: Double, hit: Bool)] = []
 
+<<<<<<< HEAD
     public init(driftDegrees: Double = 2.5, missWindow: Double = 5, missFraction: Double = 0.6, minimumMissFrames: Int = 60,
+=======
+    public init(driftDegrees: Double = 5, missWindow: Double = 5, missFraction: Double = 0.6, minimumMissFrames: Int = 60,
+>>>>>>> origin/capy/phase-4-any-screen
                 faceScaleChange: Double = 0.06) {
         self.driftDegrees = driftDegrees; self.missWindow = missWindow; self.missFraction = missFraction
         self.minimumMissFrames = minimumMissFrames; self.faceScaleChange = faceScaleChange

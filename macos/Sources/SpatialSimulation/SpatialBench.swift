@@ -21,6 +21,11 @@ public struct SpatialScorecard: Codable, Equatable {
         public var errorDegreesP95: Double?
         public var baselineDegreesP50: Double?
         public var coverage: Double?
+<<<<<<< HEAD
+=======
+        public var trackpadErrorDegreesP50: Double?
+        public var trackpadAcquiredRate: Double?
+>>>>>>> origin/capy/phase-4-any-screen
         public var modeChanges: [Int]
         public var expectedModeChanges: String
         public var flagged: Int
@@ -73,7 +78,15 @@ public enum SpatialMetrics {
         .init(key: "phase0_error_deg_p95_after_move", label: "Phase 0 four-point mapping p95, after chair moves", unit: "°", direction: .lowerIsBetter, digits: 2),
         .init(key: "phase0_error_px_p50_after_move", label: "Phase 0 four-point mapping p50 on screen, after chair moves", unit: "pt", direction: .lowerIsBetter, digits: 1),
         .init(key: "face_lost_error_deg_p50", label: "Pointing error p50 while the face is lost (2D fallback)", unit: "°", direction: .lowerIsBetter, digits: 2),
+<<<<<<< HEAD
         .init(key: "aim_coverage", label: "Hold frames with a cursor (hand in view, mode absolute)", unit: "fraction", direction: .higherIsBetter, digits: 3),
+=======
+        .init(key: "aim_coverage", label: "Hold frames with a cursor (hand in view)", unit: "fraction", direction: .higherIsBetter, digits: 3),
+        .init(key: "trackpad_error_deg_p50", label: "Air trackpad: cursor off target once the user holds, p50", unit: "°", direction: .lowerIsBetter, digits: 2),
+        .init(key: "trackpad_error_deg_p95", label: "Air trackpad: cursor off target once the user holds, p95", unit: "°", direction: .lowerIsBetter, digits: 2),
+        .init(key: "trackpad_acquired_rate", label: "Air trackpad: targets reached within 1° in 2 s", unit: "fraction", direction: .higherIsBetter, digits: 3),
+        .init(key: "trackpad_acquisition_s_p50", label: "Air trackpad: time to reach a target, p50", unit: "s", direction: .lowerIsBetter, digits: 2),
+>>>>>>> origin/capy/phase-4-any-screen
         .init(key: "calibration_success_rate", label: "Calibrations that solved", unit: "fraction", direction: .higherIsBetter, digits: 3),
         .init(key: "calibration_residual_deg_p50", label: "Calibration residual p50", unit: "°", direction: .lowerIsBetter, digits: 2),
         .init(key: "outlier_recall", label: "Mis-aimed calibration targets rejected", unit: "fraction", direction: .higherIsBetter, digits: 3),
@@ -84,12 +97,25 @@ public enum SpatialMetrics {
         .init(key: "transition_jump_px_p95", label: "Cursor jump at a mode change, p95", unit: "pt", direction: .lowerIsBetter, digits: 1),
         .init(key: "transition_raw_jump_px_max", label: "Pointer step at a mode change before smoothing, max", unit: "pt", direction: .lowerIsBetter, digits: 1),
         .init(key: "transition_unhandled_px_p95", label: "Jump the handoff absorbed, p95", unit: "pt", direction: .lowerIsBetter, digits: 1),
+<<<<<<< HEAD
         .init(key: "hud_angle_error_pct_p95", label: "HUD visual angle off target, p95, viewing-angle sizing", unit: "%", direction: .lowerIsBetter, digits: 1),
         .init(key: "hud_angle_error_pct_max", label: "HUD visual angle off target, max", unit: "%", direction: .lowerIsBetter, digits: 1),
         .init(key: "hud_fixed_angle_error_pct_p95", label: "HUD visual angle off target, p95, fixed point size (before)", unit: "%", direction: .lowerIsBetter, digits: 1),
         .init(key: "hud_clamped_fraction", label: "HUD frames at the legibility clamp", unit: "fraction", direction: .lowerIsBetter, digits: 3),
         .init(key: "recalibration_true_positive_rate", label: "Knocked-camera runs that asked to recalibrate", unit: "fraction", direction: .higherIsBetter, digits: 3),
         .init(key: "recalibration_false_positive_rate", label: "Other runs that asked to recalibrate", unit: "fraction", direction: .lowerIsBetter, digits: 3),
+=======
+        .init(key: "hud_sizing_error_pct_max", label: "HUD sizing math, 10–120 in at the true distance, worst unclamped pair", unit: "%", direction: .lowerIsBetter, digits: 1),
+        .init(key: "hud_sizing_clamped_pairs", label: "HUD sizing math, screen/distance pairs at the legibility clamp", unit: "fraction", direction: .lowerIsBetter, digits: 3),
+        .init(key: "hud_angle_error_pct_p95", label: "HUD visual angle off target end to end, p95, screens of reported size", unit: "%", direction: .lowerIsBetter, digits: 1),
+        .init(key: "hud_angle_error_pct_max", label: "HUD visual angle off target end to end, max, screens of reported size", unit: "%", direction: .lowerIsBetter, digits: 1),
+        .init(key: "hud_estimated_size_angle_error_pct_p95", label: "HUD visual angle off target end to end, p95, screens of estimated size", unit: "%", direction: .lowerIsBetter, digits: 1),
+        .init(key: "hud_fixed_angle_error_pct_p95", label: "HUD visual angle off target, p95, fixed point size (before)", unit: "%", direction: .lowerIsBetter, digits: 1),
+        .init(key: "hud_clamped_fraction", label: "HUD frames at the legibility clamp, end to end", unit: "fraction", direction: .lowerIsBetter, digits: 3),
+        .init(key: "recalibration_true_positive_rate", label: "Knocked-camera runs that asked to recalibrate", unit: "fraction", direction: .higherIsBetter, digits: 3),
+        .init(key: "recalibration_false_positive_rate", label: "Runs pointing within 1.5° (p50) that asked to recalibrate", unit: "fraction", direction: .lowerIsBetter, digits: 3),
+        .init(key: "recalibration_off_target_rate", label: "Runs pointing worse than 1.5° (p50) that asked to recalibrate", unit: "fraction", direction: .higherIsBetter, digits: 3),
+>>>>>>> origin/capy/phase-4-any-screen
         .init(key: "face_latency_added_ms_p50", label: "Hand latency added by face tracking, p50 (throttled)", unit: "ms", direction: .lowerIsBetter, digits: 2),
         .init(key: "face_latency_added_ms_p95", label: "Hand latency added by face tracking, p95 (throttled)", unit: "ms", direction: .lowerIsBetter, digits: 2),
         .init(key: "face_naive_latency_added_ms_p95", label: "Hand latency added, p95, face on every frame before delivery", unit: "ms", direction: .lowerIsBetter, digits: 2),
@@ -100,14 +126,66 @@ public enum SpatialMetrics {
 public enum SpatialBench {
     static func quantile(_ values: [Double], _ q: Double) -> Double? { LinearAlgebra.quantile(values, q) }
 
+<<<<<<< HEAD
+=======
+    public struct SizingPair: Equatable {
+        public var name: String
+        public var distanceMM: Double
+        public var idealScale: Double
+        public var scale: Double
+        public var errorPercent: Double
+        /// Why the scale is not the ideal one, when it is clamped.
+        public var clamp: String?
+    }
+
+    /// The HUD's sizing math alone, from a 10-inch notebook to a 120-inch projected image, each across the distances
+    /// it is used from, with the true viewing distance and density held for 5 s at 30 Hz so the smoothing settles:
+    /// the visual angle the HUD ends up at against the design angle.
+    public static func hudSizingSweep() -> [SizingPair] {
+        let screens: [(name: String, inches: Double, aspect: (Double, Double), points: Double, near: Double, far: Double)] = [
+            ("10\" notebook", 10, (16, 10), 1280, 300, 700), ("13.6\" MacBook Air", 13.6, (16, 10), 1470, 350, 800),
+            ("16\" MacBook Pro", 16.2, (16, 10), 1728, 350, 800), ("24\" 4.5K", 24, (16, 9), 2240, 450, 1000),
+            ("27\" 1440p", 27, (16, 9), 2560, 500, 1100), ("32\" 4K at 1440p", 32, (16, 9), 2560, 600, 1300),
+            ("43\" TV", 43, (16, 9), 1920, 900, 2500), ("55\" TV", 55, (16, 9), 1920, 1200, 3500),
+            ("65\" TV", 65, (16, 9), 1920, 1500, 4000), ("85\" TV", 85, (16, 9), 1920, 1800, 4500),
+            ("100\" projector", 100, (16, 9), 1920, 2000, 5000), ("120\" projector", 120, (16, 9), 1920, 2500, 6000)
+        ]
+        let configuration = ViewingAngleSizing.Configuration.standard
+        let design = ViewingAngleSizing.degrees(points: 100, distanceMM: configuration.referenceDistanceMM,
+                                                millimetresPerPoint: configuration.referenceMillimetresPerPoint)
+        return screens.flatMap { screen -> [SizingPair] in
+            let widthMM = screen.inches * 25.4 * screen.aspect.0 / hypot(screen.aspect.0, screen.aspect.1)
+            let millimetresPerPoint = widthMM / screen.points
+            return (0..<5).map { step -> SizingPair in
+                let distance = screen.near * pow(screen.far / screen.near, Double(step) / 4)
+                var sizer = ViewingAngleSizing()
+                for frame in 0..<150 { sizer.update(distanceMM: distance, millimetresPerPoint: millimetresPerPoint, at: Double(frame) / 30) }
+                let ideal = sizer.idealScale(distanceMM: distance, millimetresPerPoint: millimetresPerPoint)
+                let shown = ViewingAngleSizing.degrees(points: 100 * sizer.scale, distanceMM: distance, millimetresPerPoint: millimetresPerPoint)
+                let clamp = ideal < configuration.minimumScale
+                    ? String(format: "design size would be %.1f pt, under the %.0f pt legibility floor", configuration.designFontPoints * ideal, configuration.minimumFontPoints)
+                    : ideal > configuration.maximumScale ? String(format: "%.1f× the design size, over the %.0f× cap", ideal, configuration.maximumScale) : nil
+                return SizingPair(name: screen.name, distanceMM: distance, idealScale: ideal, scale: sizer.scale,
+                                  errorPercent: (shown / design - 1) * 100, clamp: clamp)
+            }
+        }
+    }
+
+>>>>>>> origin/capy/phase-4-any-screen
     public static func run(seeds: Int, scenes: [SpatialScene] = SceneLibrary.all, noise: SpatialNoise = .typical, noiseName: String = "typical",
                            progress: ((String) -> Void)? = nil) -> SpatialScorecard {
         var results: [SpatialRunResult] = []
         for scene in scenes {
             for index in 0..<seeds {
                 let r = SpatialRunner.run(scene, seed: SpatialRunner.seed(scene: scene.name, index: index), noise: noise)
+<<<<<<< HEAD
                 progress?(String(format: "%@ #%d: %@ p50 %.2f° modes %d", scene.name, index, r.calibrationFailure ?? "ok",
                                  quantile(r.holds.map(\.errorDegrees), 0.5) ?? .nan, r.modeChanges))
+=======
+                progress?(String(format: "%@ #%d: %@ p50 %.2f° modes %d%@", scene.name, index, r.calibrationFailure ?? "ok",
+                                 quantile(r.holds.map(\.errorDegrees), 0.5) ?? .nan, r.modeChanges,
+                                 r.recalibrationReason.map { " recalibrate: \($0)" } ?? ""))
+>>>>>>> origin/capy/phase-4-any-screen
                 results.append(r)
             }
         }
@@ -131,6 +209,14 @@ public enum SpatialBench {
         set("phase0_error_deg_p95_after_move", quantile(holds.filter(\.afterMove).compactMap(\.baselineDegrees), 0.95))
         set("phase0_error_px_p50_after_move", quantile(holds.filter(\.afterMove).compactMap(\.baselinePoints), 0.5))
         set("face_lost_error_deg_p50", quantile(holds.filter { $0.mode == .fallback }.map(\.errorDegrees), 0.5))
+<<<<<<< HEAD
+=======
+        let trackpad = results.flatMap(\.trackpadErrors), acquisitions = results.flatMap(\.trackpadAcquisition)
+        set("trackpad_error_deg_p50", quantile(trackpad, 0.5))
+        set("trackpad_error_deg_p95", quantile(trackpad, 0.95))
+        set("trackpad_acquired_rate", acquisitions.isEmpty ? nil : Double(acquisitions.compactMap { $0 }.count) / Double(acquisitions.count))
+        set("trackpad_acquisition_s_p50", quantile(acquisitions.compactMap { $0 }, 0.5))
+>>>>>>> origin/capy/phase-4-any-screen
         let holdFrames = results.map(\.holdFrames).reduce(0, +)
         set("aim_coverage", holdFrames > 0 ? Double(results.map(\.holdFramesWithCursor).reduce(0, +)) / Double(holdFrames) : nil)
         set("calibration_success_rate", Double(results.filter(\.calibrated).count) / Double(max(1, results.count)))
@@ -147,6 +233,7 @@ public enum SpatialBench {
         set("transition_jump_px_p95", quantile(transitions.map(\.jumpPoints), 0.95) ?? 0)
         set("transition_raw_jump_px_max", transitions.map(\.rawJumpPoints).max() ?? 0)
         set("transition_unhandled_px_p95", quantile(transitions.map(\.unhandledPoints), 0.95) ?? 0)
+<<<<<<< HEAD
         let hud = results.flatMap(\.hudErrors).map { abs($0) * 100 }, fixed = results.flatMap(\.hudFixedErrors).map { abs($0) * 100 }
         set("hud_angle_error_pct_p95", quantile(hud, 0.95))
         set("hud_angle_error_pct_max", hud.max())
@@ -155,6 +242,25 @@ public enum SpatialBench {
         let positives = calibrated.filter(\.invalidatesCalibration), negatives = calibrated.filter { !$0.invalidatesCalibration }
         set("recalibration_true_positive_rate", positives.isEmpty ? nil : Double(positives.filter(\.recalibrationFlagged).count) / Double(positives.count))
         set("recalibration_false_positive_rate", negatives.isEmpty ? nil : Double(negatives.filter(\.recalibrationFlagged).count) / Double(negatives.count))
+=======
+        let sweep = hudSizingSweep()
+        set("hud_sizing_error_pct_max", sweep.filter { $0.clamp == nil }.map { abs($0.errorPercent) }.max())
+        set("hud_sizing_clamped_pairs", Double(sweep.filter { $0.clamp != nil }.count) / Double(sweep.count))
+        let hud = results.flatMap(\.hudErrors).map { abs($0) * 100 }, guessed = results.flatMap(\.hudEstimatedSizeErrors).map { abs($0) * 100 }
+        let fixed = results.flatMap(\.hudFixedErrors).map { abs($0) * 100 }
+        set("hud_angle_error_pct_p95", quantile(hud, 0.95))
+        set("hud_angle_error_pct_max", hud.max())
+        set("hud_estimated_size_angle_error_pct_p95", quantile(guessed, 0.95))
+        set("hud_fixed_angle_error_pct_p95", quantile(fixed, 0.95))
+        set("hud_clamped_fraction", fixed.isEmpty ? nil : Double(results.map(\.hudClampedFrames).reduce(0, +)) / Double(fixed.count))
+        func pointsWell(_ r: SpatialRunResult) -> Bool { (quantile(r.holds.filter { $0.mode == .ray }.map(\.errorDegrees), 0.5) ?? 0) <= 1.5 }
+        let positives = calibrated.filter(\.invalidatesCalibration), others = calibrated.filter { !$0.invalidatesCalibration }
+        let negatives = others.filter(pointsWell), offTarget = others.filter { !pointsWell($0) }
+        func flaggedShare(_ runs: [SpatialRunResult]) -> Double? { runs.isEmpty ? nil : Double(runs.filter(\.recalibrationFlagged).count) / Double(runs.count) }
+        set("recalibration_true_positive_rate", flaggedShare(positives))
+        set("recalibration_false_positive_rate", flaggedShare(negatives))
+        set("recalibration_off_target_rate", flaggedShare(offTarget))
+>>>>>>> origin/capy/phase-4-any-screen
 
         var added50: [Double] = [], added95: [Double] = [], naive95: [Double] = [], rates: [Double] = []
         for (i, profile) in ThrottleProfile.standard.enumerated() {
@@ -181,10 +287,21 @@ public enum SpatialBench {
             let sceneHolds = runs.flatMap(\.holds).filter { $0.mode == .ray }
             let frames = runs.map(\.holdFrames).reduce(0, +)
             let range = runs[0].expectedModeChanges
+<<<<<<< HEAD
+=======
+            let acquisitions = runs.flatMap(\.trackpadAcquisition)
+            set("scene_pointing_error_deg_p50.\(name)", quantile(sceneHolds.map(\.errorDegrees), 0.5))
+            set("scene_trackpad_error_deg_p50.\(name)", quantile(runs.flatMap(\.trackpadErrors), 0.5))
+>>>>>>> origin/capy/phase-4-any-screen
             return .init(name: name, runs: runs.count, calibrated: runs.filter(\.calibrated).count,
                          errorDegreesP50: quantile(sceneHolds.map(\.errorDegrees), 0.5), errorDegreesP95: quantile(sceneHolds.map(\.errorDegrees), 0.95),
                          baselineDegreesP50: quantile(runs.flatMap(\.holds).filter(\.afterMove).compactMap(\.baselineDegrees), 0.5),
                          coverage: frames > 0 ? Double(runs.map(\.holdFramesWithCursor).reduce(0, +)) / Double(frames) : nil,
+<<<<<<< HEAD
+=======
+                         trackpadErrorDegreesP50: quantile(runs.flatMap(\.trackpadErrors), 0.5),
+                         trackpadAcquiredRate: acquisitions.isEmpty ? nil : Double(acquisitions.compactMap { $0 }.count) / Double(acquisitions.count),
+>>>>>>> origin/capy/phase-4-any-screen
                          modeChanges: runs.map(\.modeChanges),
                          expectedModeChanges: range.lowerBound == range.upperBound ? "\(range.lowerBound)" : "\(range.lowerBound)–\(range.upperBound)",
                          flagged: runs.filter(\.recalibrationFlagged).count)
@@ -209,11 +326,24 @@ public enum SpatialBench {
             }
             lines.append(row + metric.unit + " |")
         }
+<<<<<<< HEAD
         lines += ["", "## Scenes", "", "| Scene | Runs | Calibrated | p50 ° | p95 ° | Phase 0 p50 ° after moves | Coverage | Mode changes (expected) | Recalibration asked |",
                   "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |"]
         func f(_ v: Double?, _ digits: Int = 2) -> String { v.map { String(format: "%.\(digits)f", $0) } ?? "–" }
         for s in card.scenes {
             lines.append("| \(s.name) | \(s.runs) | \(s.calibrated) | \(f(s.errorDegreesP50)) | \(f(s.errorDegreesP95)) | \(f(s.baselineDegreesP50)) | \(f(s.coverage, 3)) | \(s.modeChanges.map(String.init).joined(separator: " ")) (\(s.expectedModeChanges)) | \(s.flagged) |")
+=======
+        lines += ["", "## Scenes", "", "| Scene | Runs | Calibrated | Ray p50 ° | Ray p95 ° | Phase 0 p50 ° after moves | Trackpad p50 ° | Trackpad reached | Coverage | Mode changes (expected) | Recalibration asked |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |"]
+        func f(_ v: Double?, _ digits: Int = 2) -> String { v.map { String(format: "%.\(digits)f", $0) } ?? "–" }
+        for s in card.scenes {
+            lines.append("| \(s.name) | \(s.runs) | \(s.calibrated) | \(f(s.errorDegreesP50)) | \(f(s.errorDegreesP95)) | \(f(s.baselineDegreesP50)) | \(f(s.trackpadErrorDegreesP50)) | \(f(s.trackpadAcquiredRate, 3)) | \(f(s.coverage, 3)) | \(s.modeChanges.map(String.init).joined(separator: " ")) (\(s.expectedModeChanges)) | \(s.flagged) |")
+        }
+        let clamped = hudSizingSweep().filter { $0.clamp != nil }
+        if !clamped.isEmpty {
+            lines += ["", "## HUD sizing pairs at the legibility clamp", "", "| Screen | Distance | HUD angle vs design | Why |", "| --- | ---: | ---: | --- |"]
+            lines += clamped.map { String(format: "| %@ | %.0f mm | %+.0f%% | %@ |", $0.name, $0.distanceMM, $0.errorPercent, $0.clamp!) }
+>>>>>>> origin/capy/phase-4-any-screen
         }
         if !card.failures.isEmpty {
             lines += ["", "## Calibrations that failed", ""] + card.failures.map { "- \($0)" }

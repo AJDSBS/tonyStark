@@ -18,6 +18,48 @@
     "face_lost_error_deg_p50": {
       "max": 0.8
     },
+<<<<<<< HEAD
+=======
+    "scene_pointing_error_deg_p50.laptop-13in-chair-moves": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.notebook-10in-close": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.laptop-plus-27in-monitor": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.distance-sweep-30-to-80cm": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.three-24in-monitors-webcam": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.webcam-knocked-after-calibration": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.face-lost-while-aiming": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.65in-tv-from-the-sofa": {
+      "max": 1.5
+    },
+    "scene_pointing_error_deg_p50.standing-at-the-mode-threshold": {
+      "max": 1.5
+    },
+    "scene_trackpad_error_deg_p50.projector-120in-across-room": {
+      "max": 1.5
+    },
+    "trackpad_error_deg_p95": {
+      "max": 3.5
+    },
+    "trackpad_acquired_rate": {
+      "min": 0.8
+    },
+    "trackpad_acquisition_s_p50": {
+      "max": 2
+    },
+>>>>>>> origin/capy/phase-4-any-screen
     "aim_coverage": {
       "min": 0.88
     },
@@ -42,11 +84,28 @@
     "transition_jump_px_p95": {
       "max": 150
     },
+<<<<<<< HEAD
     "hud_angle_error_pct_p95": {
       "max": 75
     },
     "recalibration_false_positive_rate": {
       "max": 0.15
+=======
+    "hud_sizing_error_pct_max": {
+      "max": 10
+    },
+    "hud_sizing_clamped_pairs": {
+      "max": 0.25
+    },
+    "hud_angle_error_pct_p95": {
+      "max": 36
+    },
+    "hud_clamped_fraction": {
+      "max": 0.09
+    },
+    "recalibration_false_positive_rate": {
+      "max": 0.03
+>>>>>>> origin/capy/phase-4-any-screen
     },
     "face_latency_added_ms_p50": {
       "max": 2
@@ -56,6 +115,12 @@
     },
     "face_rate_hz_min": {
       "min": 9
+<<<<<<< HEAD
+=======
+    },
+    "scene_trackpad_error_deg_p50.65in-tv-from-the-sofa": {
+      "max": 1.5
+>>>>>>> origin/capy/phase-4-any-screen
     }
   }
 }
