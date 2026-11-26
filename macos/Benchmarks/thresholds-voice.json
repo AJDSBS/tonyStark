@@ -1,0 +1,82 @@
+{
+  "metrics": {
+    "grammar_accuracy_clean": {
+      "min": 0.97
+    },
+    "grammar_accuracy_asr": {
+      "min": 0.85
+    },
+    "grammar_wrong_command_rate_asr": {
+      "max": 0.02
+    },
+    "grammar_negative_command_rate": {
+      "max": 0
+    },
+    "grammar_negative_command_rate_asr": {
+      "max": 0.01
+    },
+    "owner_frr": {
+      "max": 0.35,
+      "target": 0.03,
+      "note": "Phase 3 target: FRR <= 3% at FAR <= 1%"
+    },
+    "impostor_far": {
+      "max": 0.03,
+      "target": 0.01,
+      "note": "Phase 3 target: FRR <= 3% at FAR <= 1%"
+    },
+    "hard_impostor_far": {
+      "max": 0.4
+    },
+    "replay_voice_accept_rate": {
+      "max": 0.6
+    },
+    "speaker_eer": {
+      "max": 0.07
+    },
+    "enrollment_failure_rate": {
+      "max": 0.1
+    },
+    "wake_recall": {
+      "min": 0.88
+    },
+    "wake_recall_owner": {
+      "min": 0.9
+    },
+    "wake_false_accepts_per_hour": {
+      "max": 0.5
+    },
+    "pipeline_owner_success_rate": {
+      "min": 0.42
+    },
+    "pipeline_owner_wrong_command_rate": {
+      "max": 0.035
+    },
+    "pipeline_impostor_executed_rate": {
+      "max": 0.02
+    },
+    "pipeline_hard_impostor_executed_rate": {
+      "max": 0.3
+    },
+    "negative_set_commands_executed": {
+      "max": 0
+    },
+    "owner_without_face_commands_executed": {
+      "max": 0
+    },
+    "owner_camera_off_commands_executed": {
+      "max": 0
+    },
+    "latency_eos_to_execute_p50_ms": {
+      "max": 350
+    },
+    "latency_eos_to_execute_p95_ms": {
+      "max": 800,
+      "target": 400,
+      "note": "Phase 3 target: end of speech to execute <= 400 ms"
+    },
+    "latency_eos_to_confirm_prompt_p95_ms": {
+      "max": 400
+    }
+  }
+}

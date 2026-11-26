@@ -1,0 +1,149 @@
+import Foundation
+
+/// The wake word was heard. Times are on the pipeline clock.
+public struct WakeDetection: Equatable, Sendable {
+    /// Where the utterance containing the wake word began (voice activity onset).
+    public var utteranceStart: Double
+    public var keywordStart: Double
+    public var keywordEnd: Double
+    public var confidence: Double
+    /// What the recognizer heard for the wake word.
+    public var heard: String
+
+    public init(utteranceStart: Double, keywordStart: Double, keywordEnd: Double, confidence: Double, heard: String) {
+        self.utteranceStart = utteranceStart; self.keywordStart = keywordStart; self.keywordEnd = keywordEnd
+        self.confidence = confidence; self.heard = heard
+    }
+}
+
+/// Streaming PCM in, wake detections with timestamps out. The shipped detector is
+/// `KeywordSpotter` (voice activity + on-device transcription); an acoustic model such as
+/// openWakeWord or Porcupine could sit behind the same protocol if its licence allowed.
+public protocol WakeWordDetector: AnyObject {
+    func process(_ frame: AudioFrame) -> [WakeDetection]
+    func reset()
+}
+
+/// Decides whether a transcript starts with "Jarvis".
+///
+/// Accepted: "jarvis" and recognizer spellings of it, alone or after one greeting
+/// ("hey", "ok"), as the first word of the utterance. Rejected: the wake word in the middle of
+/// a sentence ("…and Jarvis said…"), and near misses that differ by one letter but are real
+/// words ("Jarvik", "Travis", "service"). Spellings that sound the same, such as "Jervis",
+/// are accepted because a recognizer cannot tell them apart.
+public struct KeywordMatcher: Equatable, Sendable {
+    public var keyword = "jarvis"
+    public var accepted: Set<String> = ["jarvis", "jervis", "jarvas", "jarvus", "jarviss", "jarves", "javis", "jarviz", "jarvi", "jarvisa"]
+    public var nearMisses: Set<String> = ["jarvik", "jarvic", "travis", "davis", "mavis", "marvis", "purvis", "service", "nervous", "harvest",
+                                          "marvin", "jars", "jarring", "jarrod", "garvis", "harvis", "carvis", "parvis", "avis", "jarred"]
+    public var greetings: Set<String> = ["hey", "ok", "okay", "hi", "yo", "um", "uh", "oh"]
+    /// Words the recognizer marks below this are not trusted as the wake word.
+    public var minimumConfidence = 0.3
+
+    public init() {}
+
+    /// The index of the wake word in `words`, or nil.
+    public func match(_ words: [TranscriptWord]) -> Int? {
+        for (index, word) in words.prefix(2).enumerated() {
+            let token = Words.tokenize(word.text).joined()
+            if index == 0, greetings.contains(token), words.count > 1 { continue }
+            return isKeyword(token) && word.confidence >= minimumConfidence ? index : nil
+        }
+        return nil
+    }
+
+    public func isKeyword(_ token: String) -> Bool {
+        if accepted.contains(token) { return true }
+        if nearMisses.contains(token) || !token.hasPrefix("j") { return false }
+        return token.count >= 5 && Words.editDistance(token, keyword) <= 1
+    }
+}
+
+/// The wake detector Tony Stark ships: a voice activity gate in front of an on-device
+/// transcriber, matching "Jarvis" at the start of each utterance. Speech that does not start
+/// with the wake word is dropped after a few words, so the transcriber only runs briefly on
+/// ordinary conversation.
+public final class KeywordSpotter: WakeWordDetector {
+    public var matcher: KeywordMatcher
+    public var vad: VoiceActivityDetector
+    public let transcriber: SpeechTranscriber
+    /// Audio before the onset that is still sent to the recognizer, so the first phoneme is not clipped.
+    public var lookBack = 0.15
+    /// Words after which an utterance without the wake word is abandoned.
+    public var giveUpAfterWords = 3
+    private var history = AudioHistory(capacity: 2)
+    private var utteranceStart: Double?
+    private var active = false
+    private var feeding = false
+    private var fedUntil = 0.0
+    private var detected = false
+    private var queuedOnset: Double?
+    private var pending: [WakeDetection] = []
+
+    public init(transcriber: SpeechTranscriber, matcher: KeywordMatcher = KeywordMatcher(),
+                vad: VoiceActivityDetector = VoiceActivityDetector()) {
+        self.transcriber = transcriber; self.matcher = matcher; self.vad = vad
+        transcriber.onUpdate = { [weak self] update in self?.receive(update) }
+    }
+
+    public func reset() {
+        if active { transcriber.cancel() }
+        active = false; feeding = false; detected = false; utteranceStart = nil; queuedOnset = nil
+        pending.removeAll(); vad.reset(); history.removeAll()
+    }
+
+    public func process(_ frame: AudioFrame) -> [WakeDetection] {
+        history.append(frame)
+        for event in vad.process(frame) {
+            switch event {
+            case .speechStarted(let at):
+                if active, !feeding { queuedOnset = at } else { start(at: at) }
+            case .speechEnded(_, let end, _):
+                if active, feeding {
+                    transcriber.append(history.frame(from: fedUntil, to: end + 0.05))
+                    feeding = false
+                    transcriber.finish()
+                }
+            }
+        }
+        if active, feeding, frame.end > fedUntil {
+            transcriber.append(history.frame(from: fedUntil, to: frame.end))
+            fedUntil = frame.end
+        }
+        if let scripted = transcriber as? ScriptedTranscriber { scripted.advance(to: frame.end) }
+        if !active, let onset = queuedOnset {
+            queuedOnset = nil
+            if vad.isSpeaking || history.end - onset < 1.5 { start(at: onset) }
+            if feeding, history.end > fedUntil {
+                transcriber.append(history.frame(from: fedUntil, to: history.end))
+                fedUntil = history.end
+            }
+        }
+        defer { pending.removeAll() }
+        return pending
+    }
+
+    /// A new utterance: the recognizer starts `lookBack` before the onset. An onset that comes
+    /// while the previous utterance's final transcript is still due waits for it, so a pause
+    /// inside "Jarvis … close the window" cannot cancel the wake word.
+    private func start(at onset: Double) {
+        if active { transcriber.cancel() }
+        utteranceStart = onset; active = true; feeding = true; detected = false
+        fedUntil = onset - lookBack
+        transcriber.begin(at: fedUntil)
+    }
+
+    private func receive(_ update: TranscriptUpdate) {
+        guard active, !detected, let start = utteranceStart else { return }
+        if let index = matcher.match(update.words) {
+            let word = update.words[index]
+            detected = true
+            pending.append(WakeDetection(utteranceStart: start, keywordStart: word.start, keywordEnd: word.end,
+                                         confidence: word.confidence, heard: word.text))
+            transcriber.cancel(); active = false; feeding = false
+        } else if update.isFinal || update.words.count >= giveUpAfterWords {
+            if !update.isFinal { transcriber.cancel() }
+            active = false; feeding = false
+        }
+    }
+}

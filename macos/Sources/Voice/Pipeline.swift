@@ -1,0 +1,525 @@
+import Diagnostics
+import Foundation
+import Intent
+import Perception
+
+/// Performs a command that passed every check. The app adapts its Actions executor.
+public protocol VoiceCommandExecutor: AnyObject {
+    func perform(_ command: Command) -> CommandOutcome
+}
+
+public enum VoiceState: Equatable {
+    case idle
+    /// The wake word was heard; speech until `until` is taken as the command.
+    case awake(until: Double)
+    /// Command speech is in progress.
+    case capturing
+    /// Speech ended at `speechEnd`; waiting for the final transcript.
+    case finalizing(speechEnd: Double)
+    /// A risky command waits for the owner's confirm gesture until `until`.
+    case confirming(Command, until: Double)
+}
+
+public struct VoiceTimeouts: Equatable, Sendable {
+    /// After the wake word, how long to wait for the command to start.
+    public var awake = 5.0
+    /// Longest command; speech beyond it is cut and transcribed as is.
+    public var maximumUtterance = 8.0
+    /// How long the final transcript may take after speech ends.
+    public var finalTranscript = 2.5
+    /// How long a risky command waits for the confirm gesture.
+    public var confirmation = 7.0
+    /// Silence that ends a command whose words already route to a complete command.
+    public var completeCommandSilence = 0.25
+    /// Silence that ends any other utterance.
+    public var endpointSilence = 0.5
+
+    public init() {}
+}
+
+/// Why a command did not run, for diagnostics and the spoken reply.
+public enum VoiceRejection: Equatable, Sendable {
+    case denied(DenialReason)
+    case unrecognized
+    case ambiguous([String])
+    case unresolvedPointing
+    case cancelled
+    case declined
+    case confirmationTimedOut
+    case noTranscript
+}
+
+/// Everything the pipeline decides, in order, for logs, the HUD and the bench.
+public enum VoiceEvent: Equatable {
+    case wake(WakeDetection)
+    case transcript(String, isFinal: Bool)
+    case speaker(SpeakerDecision?)
+    case presence(PresenceDecision)
+    case routed(RouteResult)
+    case confirmationRequested(Command)
+    case executed(Command, CommandOutcome)
+    case rejected(VoiceRejection)
+    case guestSession(GuestSession?)
+    case said(String)
+    case state(VoiceState)
+}
+
+/// Latency samples, in seconds: wake word to final transcript, and end of speech to the
+/// command being handed to the executor (the number the 400 ms target is about).
+public struct VoiceTimings: Equatable, Sendable {
+    public var wakeToFinal: [Double] = []
+    public var endOfSpeechToExecute: [Double] = []
+    public init() {}
+}
+
+/// The voice control state machine: idle → wake → capture → transcribe → verify → fuse →
+/// route → confirm? → execute → speak. It is single-threaded: call it from one serial queue
+/// and hop transcriber and gesture callbacks onto that queue. Times come from `clock`, the
+/// same monotonic clock the audio frames are stamped with.
+///
+/// Rules:
+/// - A command is only taken after the wake word, at the start of an utterance. After the
+///   wake word alone, the next utterance within `timeouts.awake` is the command.
+/// - The speaker is verified on the whole utterance (wake word and command). Presence and the
+///   risk table are applied by `CommandAuthorizer`; nothing reaches the executor without it.
+/// - Risky commands wait for the confirm gesture. During that wait "cancel", "no" or "never
+///   mind" from any voice cancels; "Jarvis, …" replaces the pending command; a spoken "yes"
+///   never confirms, so a recording or another person cannot.
+/// - While the app speaks, and briefly after, microphone audio is ignored (`EchoSuppressor`).
+public final class VoicePipeline {
+    public var onEvent: ((VoiceEvent, Double) -> Void)?
+    public private(set) var state: VoiceState = .idle { didSet { if state != oldValue { emit(.state(state)) } } }
+    public private(set) var guestSession: GuestSession?
+    public private(set) var timings = VoiceTimings()
+    public var timeouts = VoiceTimeouts()
+    public var authorizer: CommandAuthorizer
+    public var template: SpeakerTemplate?
+    public var grammar: CommandGrammar
+    public var resolver = DeicticResolver()
+    /// Spoken acknowledgements after commands that ran; failures and prompts are always spoken.
+    public var acknowledgesCommands = false
+    /// Act on a complete, confident partial transcript once the speaker pauses (see `commitEarlyIfComplete`).
+    public var commitsOnStablePartial = true
+    public var llm: LLMToolCaller?
+
+    private let wake: WakeWordDetector
+    private let transcriber: SpeechTranscriber
+    private let embedder: SpeakerEmbedder?
+    private let cohort: [[Float]]
+    private let presence: FacePresenceProviding?
+    private let camera: () -> FaceCameraStatus
+    private let pointing: PointingContext?
+    private let confirmation: ConfirmationSource
+    private let speech: SpeechOutput
+    private let executor: VoiceCommandExecutor
+    private let clock: () -> Double
+    private var vad: VoiceActivityDetector
+    private var history = AudioHistory(capacity: 12)
+    private var echo = EchoSuppressor()
+    private var inbox: [Input] = []
+    private var draining = false
+    private var generation = 0
+    private var utterance: Utterance?
+    private var lastSpeechEnd: Double?
+
+    private var isHearingReply: Bool {
+        guard case .confirming = state, let u = utterance else { return false }
+        return u.replyOnly && u.speechEnd == nil
+    }
+
+    private struct Utterance {
+        var wake: WakeDetection
+        var start: Double
+        var commandStart: Double
+        var speechEnd: Double?
+        var words: [TranscriptWord] = []
+        var replyOnly = false
+    }
+
+    private enum Input {
+        case transcript(TranscriptUpdate, Int)
+        case confirmation(ConfirmationAnswer, Double, Int)
+        case finishedSpeaking
+        case proposal(ToolCall?, Utterance, Int)
+    }
+
+    public init(wake: WakeWordDetector, transcriber: SpeechTranscriber, embedder: SpeakerEmbedder?, template: SpeakerTemplate?,
+                cohort: [[Float]], grammar: CommandGrammar = CommandGrammar(), authorizer: CommandAuthorizer = CommandAuthorizer(),
+                presence: FacePresenceProviding?, camera: @escaping () -> FaceCameraStatus, pointing: PointingContext?,
+                confirmation: ConfirmationSource, speech: SpeechOutput, executor: VoiceCommandExecutor,
+                clock: @escaping () -> Double = MonotonicClock.now) {
+        self.wake = wake; self.transcriber = transcriber; self.embedder = embedder; self.template = template; self.cohort = cohort
+        self.grammar = grammar; self.authorizer = authorizer; self.presence = presence; self.camera = camera; self.pointing = pointing
+        self.confirmation = confirmation; self.speech = speech; self.executor = executor; self.clock = clock
+        var config = VoiceActivityConfig()
+        config.endpointSilence = timeouts.endpointSilence
+        vad = VoiceActivityDetector(config: config)
+        transcriber.onUpdate = { [weak self] update in
+            guard let self else { return }
+            self.enqueue(.transcript(update, self.generation))
+        }
+    }
+
+    public var isSpeaking: Bool { echo.speakingSince != nil }
+
+    // MARK: Inputs
+
+    public func process(_ frame: AudioFrame) {
+        let now = clock()
+        if echo.isMuted(start: frame.start, end: frame.end) {
+            tick(at: now)
+            return
+        }
+        history.append(frame)
+        let events = vad.process(frame)
+        for case .speechEnded(_, let end, _) in events { lastSpeechEnd = end }
+        switch state {
+        case .idle, .confirming:
+            for detection in wake.process(frame) { heardWake(detection, frameEnd: frame.end) }
+            if case .confirming = state, utterance == nil { listenForReply(events) }
+        case .awake, .capturing, .finalizing:
+            break
+        }
+        if case .awake = state, utterance != nil {
+            for case .speechStarted(let at) in events {
+                generation += 1
+                utterance?.commandStart = at - 0.1
+                transcriber.begin(at: at - 0.1)
+                feed(from: at - 0.1, to: frame.end)
+                state = .capturing
+            }
+        } else if state == .capturing || isHearingReply {
+            feed(from: frame.start, to: frame.end)
+        }
+        for case .speechEnded(_, let end, _) in events where state == .capturing || isHearingReply { endpoint(at: end) }
+        commitEarlyIfComplete()
+        if case .capturing = state, let u = utterance, frame.end - u.start > timeouts.maximumUtterance { endpoint(at: frame.end) }
+        (transcriber as? ScriptedTranscriber)?.advance(to: frame.end)
+        drain()
+        tick(at: now)
+    }
+
+    /// Applies timeouts; call it regularly when no audio flows.
+    public func tick(at now: Double) {
+        drain()
+        switch state {
+        case .awake(let until) where now > until:
+            reset()
+        case .finalizing(let end) where now - end > timeouts.finalTranscript:
+            reject(.noTranscript, say: "Sorry, I didn't catch that.", at: now)
+        case .confirming(_, let until) where now > until:
+            reject(.confirmationTimedOut, say: "Cancelled. I didn't see a confirmation.", at: now)
+        default:
+            break
+        }
+    }
+
+    /// Ends any guest session at once.
+    public func endGuestSession() {
+        guestSession = nil
+        emit(.guestSession(nil))
+    }
+
+    // MARK: Flow
+
+    private func heardWake(_ detection: WakeDetection, frameEnd: Double) {
+        if case .confirming = state {
+            confirmation.end()
+            emit(.rejected(.cancelled))
+        }
+        emit(.wake(detection))
+        generation += 1
+        utterance = Utterance(wake: detection, start: detection.utteranceStart, commandStart: detection.keywordEnd)
+        transcriber.begin(at: detection.keywordEnd)
+        feed(from: detection.keywordEnd, to: frameEnd)
+        vad.config.endpointSilence = timeouts.endpointSilence
+        if vad.isSpeaking {
+            state = .capturing
+        } else if let end = lastSpeechEnd, end > detection.keywordEnd + 0.15 {
+            state = .capturing
+            endpoint(at: end)
+        } else {
+            state = .awake(until: clock() + timeouts.awake)
+        }
+    }
+
+    private func listenForReply(_ events: [VoiceActivityEvent]) {
+        for case .speechStarted(let at) in events {
+            generation += 1
+            let marker = WakeDetection(utteranceStart: at, keywordStart: at, keywordEnd: at, confidence: 0, heard: "")
+            utterance = Utterance(wake: marker, start: at, commandStart: at - 0.1, replyOnly: true)
+            transcriber.begin(at: at - 0.1)
+            feed(from: at - 0.1, to: history.end)
+        }
+    }
+
+    private func feed(from: Double, to: Double) {
+        guard to > from else { return }
+        transcriber.append(history.frame(from: from, to: to))
+    }
+
+    private func endpoint(at end: Double) {
+        guard let u = utterance else { return }
+        utterance?.speechEnd = end
+        transcriber.finish()
+        if !u.replyOnly { state = .finalizing(speechEnd: end) }
+    }
+
+    private func enqueue(_ input: Input) {
+        inbox.append(input)
+        drain()
+    }
+
+    private func drain() {
+        guard !draining else { return }
+        draining = true
+        defer { draining = false }
+        while !inbox.isEmpty {
+            let input = inbox.removeFirst()
+            switch input {
+            case .transcript(let update, let g) where g == generation:
+                transcriptArrived(update)
+            case .confirmation(let answer, let time, let g) where g == generation:
+                confirmationArrived(answer, at: time)
+            case .finishedSpeaking:
+                echo.stoppedSpeaking(at: clock())
+            case .proposal(let call, let u, let g) where g == generation:
+                proposalArrived(call, utterance: u)
+            default:
+                break
+            }
+        }
+    }
+
+    private func transcriptArrived(_ update: TranscriptUpdate) {
+        guard var u = utterance else { return }
+        let words = update.words.filter { $0.start >= u.commandStart - 0.05 }
+        u.words = words
+        utterance = u
+        emit(.transcript(words.map(\.text).joined(separator: " "), isFinal: update.isFinal))
+        guard update.isFinal else {
+            let text = words.map(\.text).joined(separator: " ")
+            if case .command = grammar.route(text), !grammar.canExtend(text) {
+                vad.config.endpointSilence = timeouts.completeCommandSilence
+            } else {
+                vad.config.endpointSilence = timeouts.endpointSilence
+            }
+            commitEarlyIfComplete()
+            return
+        }
+        vad.config.endpointSilence = timeouts.endpointSilence
+        if u.replyOnly {
+            utterance = nil
+            if case .meta(.cancel, _) = grammar.route(u.words.map(\.text).joined(separator: " ")) {
+                reject(.cancelled, say: "Cancelled.", at: clock())
+            }
+            return
+        }
+        timings.wakeToFinal.append(max(0, clock() - u.wake.keywordEnd))
+        guard !words.isEmpty else {
+            state = .awake(until: clock() + timeouts.awake)
+            return
+        }
+        decide(u)
+    }
+
+    /// Acts on a partial transcript without waiting for the final one when it is already a
+    /// confident, complete command that no further words could change (`CommandGrammar.canExtend`),
+    /// it reaches the end of the speech, and `completeCommandSilence` of silence has followed. The final transcript is then dropped. This saves the recognizer's
+    /// final pass (about 150–250 ms on device); every check after routing is unchanged.
+    private func commitEarlyIfComplete() {
+        guard commitsOnStablePartial, let u = utterance, !u.replyOnly, let last = u.words.last else { return }
+        switch state {
+        case .capturing, .finalizing: break
+        default: return
+        }
+        let silence = history.end - vad.lastVoicedEnd
+        guard silence >= timeouts.completeCommandSilence, last.end >= vad.lastVoicedEnd - 0.15, last.end > u.commandStart else { return }
+        let text = u.words.map(\.text).joined(separator: " ")
+        guard case .command(_, let confidence, _) = grammar.route(text), confidence >= 0.8, !grammar.canExtend(text) else { return }
+        transcriber.cancel()
+        generation += 1
+        var committed = u
+        committed.speechEnd = u.speechEnd ?? vad.lastVoicedEnd
+        utterance = committed
+        timings.wakeToFinal.append(max(0, clock() - u.wake.keywordEnd))
+        decide(committed)
+    }
+
+    private func identify(_ u: Utterance) -> Speaker {
+        guard let template, let embedder, template.modelID == embedder.modelID,
+              let end = u.speechEnd ?? u.words.last?.end else {
+            emit(.speaker(nil))
+            return .unknown(score: nil)
+        }
+        let audio = history.samples(from: u.start - 0.1, to: min(end + 0.15, u.start + timeouts.maximumUtterance + 1))
+        guard let embedding = embedder.embed(audio, sampleRate: history.sampleRate) else {
+            emit(.speaker(nil))
+            return .unknown(score: nil)
+        }
+        let decision = SpeakerVerifier(template: template, cohort: cohort).verify(embedding)
+        emit(.speaker(decision))
+        if decision.accepted { return .owner(score: decision.score) }
+        if let session = guestSession, session.isActive(at: clock()) { return .guest(score: decision.score) }
+        return .unknown(score: decision.score)
+    }
+
+    private func decide(_ u: Utterance) {
+        let text = u.words.map(\.text).joined(separator: " ")
+        let route = grammar.route(text)
+        emit(.routed(route))
+        let speaker = identify(u)
+        let end = u.speechEnd ?? u.words.last?.end ?? clock()
+        switch route {
+        case .meta(let meta, _):
+            handleMeta(meta, speaker: speaker, utterance: u, end: end)
+        case .ambiguous(let choices):
+            guard case .owner = speaker else { return reject(.ambiguous(choices), say: nil, at: clock()) }
+            emit(.rejected(.ambiguous(choices)))
+            say("Did you mean \(choices.joined(separator: " or "))?")
+            utterance = Utterance(wake: u.wake, start: clock(), commandStart: clock())
+            state = .awake(until: clock() + timeouts.awake)
+        case .unrecognized:
+            if let llm, case .owner = speaker {
+                let g = generation
+                llm.propose(transcript: text, tools: ToolSchema.tools) { [weak self] call in self?.enqueue(.proposal(call, u, g)) }
+                state = .finalizing(speechEnd: end)
+                return
+            }
+            reject(.unrecognized, say: speaker.isOwner ? "Sorry, I can't do that yet." : nil, at: clock())
+        case .command(let template, _, _):
+            guard let command = resolver.resolve(template, words: u.words, context: pointing, end: end) else {
+                return reject(.unresolvedPointing, say: speaker.isOwner ? "Point at what you mean, then say it again." : nil, at: clock())
+            }
+            authorizeAndRun(command, speaker: speaker, utterance: u, end: end)
+        }
+    }
+
+    private func proposalArrived(_ call: ToolCall?, utterance u: Utterance) {
+        guard let call, let command = ToolSchema.command(for: call, appNames: grammar.appNames) else {
+            return reject(.unrecognized, say: "Sorry, I can't do that yet.", at: clock())
+        }
+        let end = u.speechEnd ?? clock()
+        authorizeAndRun(command, speaker: identify(u), utterance: u, end: end, measured: false)
+    }
+
+    private func authorizeAndRun(_ command: Command, speaker: Speaker, utterance u: Utterance, end: Double, measured: Bool = true) {
+        let tier = RiskTable.tier(of: command)
+        let decision = PresenceCheck.evaluate(authorizer.presence, provider: presence, camera: camera(), start: u.start, end: end,
+                                              now: clock(), tier: tier)
+        emit(.presence(decision))
+        if template == nil, !(guestSession?.isActive(at: clock()) ?? false) {
+            return reject(.denied(.noOwnerEnrolled), say: "Set up your voice first, so I know it's you.", at: clock())
+        }
+        switch authorizer.authorize(tier: tier, speaker: speaker, guestSession: guestSession, presence: decision, now: clock()) {
+        case .denied(let reason):
+            reject(.denied(reason), say: Self.explanation(reason, speaker: speaker), at: clock())
+        case .allowed(let needsConfirmation):
+            guard needsConfirmation else { return run(command, speechEnd: measured ? end : nil) }
+            generation += 1
+            let g = generation
+            utterance = nil
+            state = .confirming(command, until: clock() + timeouts.confirmation)
+            emit(.confirmationRequested(command))
+            say("\(Self.describe(command))? Confirm with a gesture.")
+            confirmation.begin(since: clock()) { [weak self] answer, time in self?.enqueue(.confirmation(answer, time, g)) }
+        }
+    }
+
+    private func confirmationArrived(_ answer: ConfirmationAnswer, at time: Double) {
+        guard case .confirming(let command, let until) = state, time <= until else { return }
+        confirmation.end()
+        switch answer {
+        case .confirmed: run(command, speechEnd: nil, acknowledge: true)
+        case .declined: reject(.declined, say: "Okay, I won't.", at: time)
+        }
+    }
+
+    private func handleMeta(_ meta: MetaIntent, speaker: Speaker, utterance u: Utterance, end: Double) {
+        if meta == .cancel { return reject(.cancelled, say: "Cancelled.", at: clock()) }
+        let decision = PresenceCheck.evaluate(authorizer.presence, provider: presence, camera: camera(), start: u.start, end: end,
+                                              now: clock(), tier: .standard)
+        emit(.presence(decision))
+        guard case .allowed = authorizer.authorizeMeta(speaker: speaker, presence: decision) else {
+            return reject(.denied(.ownerOnly), say: nil, at: clock())
+        }
+        switch meta {
+        case .startGuestSession(let seconds):
+            let session = GuestSession(started: clock(), duration: seconds, policy: authorizer.guest)
+            guestSession = session
+            emit(.guestSession(session))
+            say("Guest mode is on for \(Int(((session.expires - session.started) / 60).rounded())) minutes.")
+        case .endGuestSession:
+            endGuestSession()
+            say("Guest mode is off.")
+        case .cancel:
+            break
+        }
+        reset()
+    }
+
+    private func run(_ command: Command, speechEnd: Double?, acknowledge: Bool = false) {
+        let outcome = executor.perform(command)
+        let now = clock()
+        if let speechEnd { timings.endOfSpeechToExecute.append(max(0, now - speechEnd)) }
+        emit(.executed(command, outcome))
+        reset()
+        if case .failed(let reason) = outcome { say(reason) }
+        else if acknowledge || acknowledgesCommands { say("Done.") }
+    }
+
+    private func reject(_ reason: VoiceRejection, say text: String?, at time: Double) {
+        if case .confirming = state { confirmation.end() }
+        emit(.rejected(reason))
+        reset()
+        if let text { say(text) }
+    }
+
+    private func reset() {
+        if utterance != nil { transcriber.cancel() }
+        let wakeWasListening: Bool
+        switch state {
+        case .idle, .confirming: wakeWasListening = true
+        case .awake, .capturing, .finalizing: wakeWasListening = false
+        }
+        generation += 1
+        utterance = nil
+        state = .idle
+        vad.config.endpointSilence = timeouts.endpointSilence
+        if !wakeWasListening { wake.reset() }
+    }
+
+    private func say(_ text: String) {
+        echo.startedSpeaking(at: clock())
+        emit(.said(text))
+        speech.speak(text) { [weak self] in self?.enqueue(.finishedSpeaking) }
+    }
+
+    private func emit(_ event: VoiceEvent) { onEvent?(event, clock()) }
+
+    static func explanation(_ reason: DenialReason, speaker: Speaker) -> String? {
+        switch reason {
+        case .notOwner, .ownerOnly: return nil
+        case .noOwnerEnrolled: return "Set up your voice first, so I know it's you."
+        case .guestNotPermitted: return "Guests can't do that. Ask the owner."
+        case .noFace: return speaker.isOwner ? "I can't see you. Look at the screen and try again." : nil
+        case .cameraUnavailable: return speaker.isOwner ? "Turn on the camera so I can see it's you." : nil
+        }
+    }
+
+    static func describe(_ command: Command) -> String {
+        guard case .spoken(let spoken) = command else { return "Close the browser tab" }
+        switch spoken {
+        case .closeWindow: return "Close the window"
+        case .closeTab: return "Close the tab"
+        case .quitApp(let name): return "Quit \(name ?? "the app")"
+        case .delete: return "Delete the selection"
+        case .send: return "Send it"
+        default: return "Do that"
+        }
+    }
+}
+
+extension Speaker {
+    var isOwner: Bool { if case .owner = self { return true } else { return false } }
+}

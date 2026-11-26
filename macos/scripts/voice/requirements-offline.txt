@@ -1,0 +1,10 @@
+# scripts/voice/eval-ecapa.py and eval-asr.py, CPU only.
+# Install torch from the CPU index: --extra-index-url https://download.pytorch.org/whl/cpu
+# speechbrain 1.0.3 does not load with torch 2.9.
+torch==2.5.1
+torchaudio==2.5.1
+speechbrain==1.0.3
+faster-whisper==1.2.1
+ctranslate2==4.9.1
+numpy==2.5.5
+scipy==1.18.1
