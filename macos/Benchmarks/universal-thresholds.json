@@ -1,0 +1,79 @@
+{
+  "metrics": {
+    "setup_success_rate": {
+      "min": 0.97
+    },
+    "setup_seconds_p50": {
+      "max": 75
+    },
+    "setup_seconds_p95": {
+      "max": 120
+    },
+    "setup_active_seconds_p95": {
+      "max": 70
+    },
+    "aim_error_pct_mean": {
+      "max": 4
+    },
+    "aim_error_pct_p95": {
+      "max": 9
+    },
+    "aim_error_large_pct_p95": {
+      "max": 9
+    },
+    "aim_error_large_fixed_pct_p95": {
+      "max": 12
+    },
+    "click_hit_rate": {
+      "min": 0.15
+    },
+    "click_error_pct_p95": {
+      "max": 11
+    },
+    "latency_p50_ms": {
+      "max": 35
+    },
+    "latency_p95_ms": {
+      "max": 60
+    },
+    "jitter_ref_px_mean": {
+      "max": 6
+    },
+    "jitter_ref_px_p95": {
+      "max": 22
+    },
+    "tremor_jitter_ref_px_mean": {
+      "max": 5
+    },
+    "tremor_latency_p95_ms": {
+      "max": 200
+    },
+    "gesture_hit_rate": {
+      "min": 0.82
+    },
+    "gesture_hit_rate_stiff": {
+      "min": 0.4
+    },
+    "gesture_hit_rate_poor_light": {
+      "min": 0.87
+    },
+    "gesture_spurious_rate": {
+      "max": 0.02
+    },
+    "one_handed_hit_rate": {
+      "min": 0.85
+    },
+    "dwell_click_hit_rate": {
+      "min": 0.9
+    },
+    "misfires_per_hour": {
+      "max": 1.0
+    },
+    "cursor_wakes_per_hour": {
+      "max": 12
+    },
+    "pipeline_frame_us_p99": {
+      "max": 200
+    }
+  }
+}

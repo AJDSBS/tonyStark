@@ -1,0 +1,23 @@
+{
+  "id": "com.example.timestamp",
+  "name": "Timestamp",
+  "version": "1.0.0",
+  "run": {
+    "executable": "run.sh",
+    "timeoutSeconds": 5
+  },
+  "commands": [
+    {
+      "id": "copy",
+      "title": "Copy the time",
+      "symbol": "clock",
+      "phrases": [
+        "copy the time"
+      ],
+      "permissions": [
+        "clipboard",
+        "notify"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+#!/bin/bash
+echo "security $*" >> "$SHIM_LOG"
+case "$1" in
+  find-certificate) echo 'SHA-1 hash: 00112233445566778899AABBCCDDEEFF00112233' ;;
+  *) exit 0 ;;
+esac

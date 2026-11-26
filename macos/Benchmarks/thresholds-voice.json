@@ -1,0 +1,123 @@
+{
+  "metrics": {
+    "grammar_accuracy_clean": {
+      "min": 0.98
+    },
+    "grammar_accuracy_asr": {
+      "min": 0.87
+    },
+    "grammar_wrong_command_rate_asr": {
+      "max": 0.012
+    },
+    "grammar_negative_command_rate": {
+      "max": 0
+    },
+    "grammar_negative_command_rate_asr": {
+      "max": 0.007
+    },
+    "owner_frr": {
+      "max": 0.34,
+      "target": 0.03,
+      "note": "Phase 3 target: FRR <= 3% at FAR <= 1%"
+    },
+    "impostor_far": {
+      "max": 0.025,
+      "target": 0.01,
+      "note": "Phase 3 target: FRR <= 3% at FAR <= 1%. CI's seed 1 holds the closest impostor voices (2.3%)"
+    },
+    "impostor_far_piper": {
+      "max": 0.035
+    },
+    "impostor_far_espeak": {
+      "max": 0
+    },
+    "hard_impostor_far": {
+      "max": 0.36
+    },
+    "replay_voice_accept_rate": {
+      "max": 0.25,
+      "note": "Speaker check plus ReplayDetector, no face (Phase 7; was 0.65 on the speaker check alone)"
+    },
+    "speaker_eer": {
+      "max": 0.055
+    },
+    "enrollment_failure_rate": {
+      "max": 0.05
+    },
+    "wake_recall": {
+      "min": 0.91
+    },
+    "wake_recall_owner": {
+      "min": 0.93
+    },
+    "wake_false_accepts_per_hour": {
+      "max": 0
+    },
+    "pipeline_owner_success_rate": {
+      "min": 0.48
+    },
+    "pipeline_owner_wrong_command_rate": {
+      "max": 0.03
+    },
+    "pipeline_owner_asked_to_repeat_rate": {
+      "max": 0.1
+    },
+    "pipeline_impostor_asked_to_repeat_rate": {
+      "max": 0.025
+    },
+    "pipeline_impostor_executed_rate": {
+      "max": 0.012
+    },
+    "pipeline_impostor_executed_with_retry_rate": {
+      "max": 0.025
+    },
+    "pipeline_hard_impostor_executed_rate": {
+      "max": 0.28
+    },
+    "negative_set_commands_executed": {
+      "max": 0
+    },
+    "owner_without_face_commands_executed": {
+      "max": 0
+    },
+    "owner_camera_off_commands_executed": {
+      "max": 0
+    },
+    "latency_eos_to_execute_p50_ms": {
+      "max": 300
+    },
+    "latency_eos_to_execute_p95_ms": {
+      "max": 400,
+      "target": 400,
+      "note": "Phase 3 target: end of speech to execute <= 400 ms"
+    },
+    "latency_eos_to_confirm_prompt_p95_ms": {
+      "max": 400
+    },
+    "latency_stage_transcript_p95_ms": {
+      "max": 350
+    },
+    "latency_stage_silence_p95_ms": {
+      "max": 20
+    },
+    "latency_stage_decision_p95_ms": {
+      "max": 20
+    },
+    "pipeline_owner_liveness_reject_rate": {
+      "max": 0.03
+    },
+    "replay_detector_owner_reject_rate": {
+      "max": 0.03
+    },
+    "replay_face_in_view_executed_rate": {
+      "max": 0.12,
+      "note": "Replay played while the owner sits in view; lip sync is what stops it"
+    },
+    "lip_sync_owner_unsynced_rate": {
+      "max": 0.03
+    },
+    "adaptation_drift_max": {
+      "max": 0.05
+    }
+  }
+}

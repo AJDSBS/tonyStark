@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "swift $*" >> "$SHIM_LOG"
+case " $* " in *" --show-bin-path "*) echo "$SHIM_BIN_DIR" ;; esac

@@ -1,0 +1,9 @@
+# Synthetic voice corpus generator (scripts/voice/generate-corpus.py). Test tooling only; never shipped.
+# Also needs espeak-ng (apt install espeak-ng) for Piper's phonemes.
+piper-tts==1.3.0
+onnx==1.17.0
+onnxruntime==1.32.0
+numpy==2.5.5
+scipy==1.18.1
+pyworld==0.3.5
+setuptools==80.10.2

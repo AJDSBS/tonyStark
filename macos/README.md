@@ -1,8 +1,8 @@
 # Tony Stark · Mac gesture controller (experimental)
 
-A native macOS companion to the Merlin visualizer. It uses a bundled MediaPipe model to estimate 21 hand landmarks in 3D locally, and Accessibility to move ordinary application windows. It does not use a server, microphone, screen recording, or an AI API. Camera frames are not recorded or uploaded.
+The native macOS app for Tony Stark. It uses a bundled MediaPipe model to estimate 21 hand landmarks in 3D locally, and Accessibility to move ordinary application windows. It does not use a server, microphone, screen recording, or an AI API. Camera frames are not recorded or uploaded.
 
-Requires an Apple Silicon Mac, macOS 14+, Xcode Command Line Tools, Swift 6+, and Python 3 for the build-time asset download. The running app does not need Python. The existing browser visualizer still runs separately with its original npm commands.
+Requires an Apple Silicon Mac, macOS 14+, Xcode Command Line Tools, Swift 6+, and Python 3 for the build-time asset download. The running app does not need Python.
 
 ## Build and launch
 
@@ -54,6 +54,12 @@ The menu bar hand icon reopens the controller and provides Pause and Quit. **Esc
 | Bring thumb, index and middle fingertips together | After 0.18 seconds, grab the window at the last pointing target |
 | Move the pinched hand | Move that window using relative palm motion; the original camera/display mapping stays locked during the grab |
 | Open the pinch | Drop after a short release dwell |
+| Two hands, both pinching: move apart or together; turn them around each other | Zoom; rotate. Release either pinch to finish. Needs two hands. |
+| While grabbing a window, release with a fast sideways stroke | Send the window to the neighbouring display in that direction. With no neighbour it is an ordinary drop. |
+| While grabbing a window, release with a fast upward stroke | Toss it away: close the window. A downward or slow release is a drop. |
+| Hold an open palm still, push it at the camera and stop | Dismiss: Escape, which also closes the radial menu |
+| Hold a flat palm still, then sweep it sideways in one stroke | Switch to the previous or next Space |
+| Aim, then raise a palm and hold about 0.9 seconds | Open the radial menu at the cursor. Move toward a wedge, make a fist to choose it, push your palm or lower your hand to close. Plugin commands appear here. |
 | Hand lost for 0.4 seconds | Release and disarm |
 | Esc, menu bar Pause, or uncheck live control | Turn live control off and release |
 
@@ -71,6 +77,57 @@ Display bounds come from macOS, so monitors above, below, or to either side use 
 
 Mission Control is a system-wide macOS action. The gesture opens it, but does not rearrange its thumbnails or Spaces. The app moves regular windows through Accessibility; it does not drag browser tabs, files, or arbitrary UI items, and does not move full-screen windows. Some applications may refuse Accessibility window moves. These cases produce a status message.
 
+## Package layout
+
+```
+Sources/
+  Diagnostics/  FrameTiming, LatencyMonitor, TimingLog
+  Perception/   Camera (AVFoundation), MediaPipeTracker, LatestFrameWorker, CaptureQuality, VideoFrameSource, HandFrame, LandmarkRecording
+  Gestures/     pose classification, gesture state machines, calibration, routing, cursor smoothing
+  Intent/       Command, IntentEngine, CursorTrack, Replay
+  Simulation/   synthetic hands, sensor noise, metrics and the scorecard
+  BenchTool/    tonystark-bench command line tool
+  Settings/     SavedCalibration, CalibrationStore
+  Actions/      Desktop, DesktopControl (Accessibility, CGEvent), DesktopActions
+  HUD/          TargetOverlay, CameraPreview, HUDPresenter, TimingOverlay, DisplayLoop
+  Hologram/     portable holographic HUD model: scene, radial menu, panels, window previews, sizing by visual angle, sound synthesis
+  HologramUI/   macOS SwiftUI and Metal renderer, click-through windows, audio output, ScreenCaptureKit thumbnails
+  Plugins/      plugin manifest, registry, permissions, host and the dispatching executor
+  StarkSimulation/, HologramSimulation/   the Stark gesture and hologram/plugin scorecards
+  ReplayTool/   tonystark-replay command line tool
+  TonyStark/    app: composition root, setup window, calibration flow, debug menu
+  CMediaPipe/   C bridge to the MediaPipe runtime
+```
+
+Data flows one way: **Perception** produces a `HandFrame` per camera frame; **Intent** runs it through **Gestures** (pose classification, state machines, routing to a calibrated display) and emits `Command` values; an **Actions** executor performs them while **HUD** shows feedback. Modules meet at protocols: `HandTracker` and `HandFrameSource` in Perception, `CommandExecutor`, `IntentPresenter`, `IntentContext` and `DisplayLayout` in Intent, and `KeyValueStore` in Settings. Diagnostics, Perception, Gestures, Intent and Settings import only Foundation, so they build and test on Linux; Actions, HUD and the app are macOS only, and `Package.swift` adds them only when it runs on a Mac.
+
+## Stark gestures, holographic HUD and plugins
+
+Phase 5 adds a second vocabulary on top of the unified grammar, a transparent full-screen hologram that shows it, and a plugin API. See [docs/stark-gestures.md](docs/stark-gestures.md) for how each gesture is told apart from ordinary movement and which knobs trade hit rate for misfires, [docs/hologram-hud.md](docs/hologram-hud.md) for the HUD, its sizing by visual angle and its sound design, and [docs/plugins.md](docs/plugins.md) for the plugin manifest, wire protocol and permissions. The **Hologram** and **Plugins** menus in the app switch the HUD, its sound and thumbnails, and each plugin permission. [docs/phase5-plan.md](docs/phase5-plan.md) records the targets and how the work was split.
+
+## Cursor smoothness and performance
+
+The aimed cursor is smoothed by a speed-adaptive low-pass (a One Euro filter that is firm on a still hand and loose on a moving one), a gentle pointer-acceleration curve that steadies slow, precise movement, and a short look-ahead that carries the pointer along the hand's direction of travel to cover the camera-to-screen delay. The look-ahead is capped in time and distance, switches off for a still or braking hand, and never applies while a window is dragged. The ring and the pointer are drawn from the engine's latest sample on every screen refresh (up to 120 Hz on ProMotion displays), not only when a camera frame arrives. If no frame has arrived for 0.3 seconds, the pointer is no longer moved, so it never fights your mouse. The Phase 0 cursor remains available to the engine as `CursorSmoothing.legacy`, which is the baseline for the benchmark.
+
+Hand tracking runs on its own queue and only ever works on the newest camera frame. A frame that arrives while the tracker is busy replaces the one waiting, so a slow frame costs one dropped frame instead of a growing delay. The result is likewise handed to the main thread as the newest only.
+
+- **GPU.** The tracker asks MediaPipe for its GPU delegate first and falls back to the CPU if creation or a first test frame fails, and the status line says which one is running. Because a GPU runtime can fail by aborting the process, the attempt is recorded in `~/Library/Application Support/TonyStark/gpu-probe` before it starts; a launch that finds an unfinished or failed attempt goes straight to the CPU. Set `TONYSTARK_TRACKER_DELEGATE` to `cpu` or `gpu` to force one (`gpu` retries on purpose and ignores the record), or delete that file to let the app try again.
+- **720p.** Capture is 640 × 480 by default. `defaults write tech.studyd.tonystark captureResolution hd720` asks for 1280 × 720 where the camera has it; recalibrate after switching, because the field of view differs. The setup preview is always downscaled to 480 pixels wide.
+- **Heat and battery.** The app watches the Mac's thermal state and Low Power Mode. As the Mac heats it first lowers the frame rate, then returns to 640 × 480 at a lower frame rate; Low Power Mode starts at the reduced profile. It steps down at once and climbs back one step at a time after 20 seconds of better conditions, and the status line says when it changes.
+
+## Simulation scorecard
+
+`tonystark-bench` measures the cursor against synthetic hands on any host. See [Benchmarks/README.md](Benchmarks/README.md) for what is simulated, the metrics, and the limits of simulation.
+
+## Debug tools
+
+The **Debug** menu appears in the menu bar and the controller's menu while the app runs.
+
+- **Show timing overlay** opens a small panel in the top-right corner with the frame rate and rolling p50/p95 (last 10 seconds) of: *motion→action* (camera capture to the moment a command is dispatched, or would be in preview), *inference*, *queue* (inference done to gesture update start, including the hop to the main thread) and *gesture* (gesture update duration). Motion-to-action only has samples while your hand is causing commands, such as aiming; point at a calibrated screen to see it.
+- **Log timing to file** writes the same summary every five seconds to the unified log (subsystem `tech.studyd.tonystark`, category `timing`; view with `log stream --predicate 'subsystem == "tech.studyd.tonystark"'`) and to `~/Library/Logs/TonyStark/timing.log`.
+- **Start / Stop landmark recording** saves the tracker output of every running camera (landmarks, handedness, timestamps; no images) to `~/Library/Application Support/TonyStark/Recordings/`, together with your current display layout and calibration. A minute of one hand at 24 fps is about 0.6 MB.
+- **Replay recording…** runs a chosen recording through Gestures and Intent with no camera or screen, then writes a `.replay.txt` listing every command and when it fired. The same replay is available from a terminal: `swift run tonystark-replay recording.tslm`. A recording without a stored session replays against a 1440 × 900 display with a centered aiming window.
+
 ## Verification
 
 ```sh
@@ -78,7 +135,7 @@ swift test
 bash scripts/build-app.sh
 ```
 
-Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, and display/camera route selection. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to local paths for MediaPipe's public `pointing_up.jpg` and `right_hands.jpg` fixtures before running `swift test`.
+Tests are grouped by module: `GesturesTests`, `IntentTests` (including replay of synthetic recordings), `SimulationTests` (the hand generator, metrics, and the scorecard gate), `StarkTests` (the Stark scorecard and the end-to-end path from simulated hands to hologram scene and sound), `HologramTests`, `PluginsTests`, `HologramUITests` (macOS: Metal shaders and pipelines), `PerceptionTests` (recording format, native bridge, frame worker, delegate choice, capture quality), `DiagnosticsTests` and `SettingsTests`. On a Mac, after `python3 scripts/fetch-tracker.py` and `bash scripts/fetch-fixtures.sh`, `IntentTests` also decodes a video of real photographs through `VideoFrameSource`, runs the real tracker on it, and checks the commands the engine issues; those tests skip without the downloads (see `Tests/FIXTURES.md`). The portable modules also pass on Linux with `swift test`. Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, and display/camera route selection. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to the paths of `pointing_up.jpg` and `right_hands.jpg` in `vendor/fixtures` before running `swift test`.
 
 Hardware acceptance checks after granting permissions:
 

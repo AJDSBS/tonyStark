@@ -1,0 +1,236 @@
+{
+  "display" : "2560 × 1440",
+  "failures" : [
+    "gesture.palmClick · 25-60fps-variable · seed 1: expected [\"moveCursor\", \"clickSelectingWindow\"], observed []",
+    "gesture.fistPalmFist · 25fps-slow · seed 0: expected [\"moveCursor\", \"click\"], observed [\"moveCursor\"]",
+    "gesture.fistPalmFist · 25fps-slow · seed 3: expected [\"moveCursor\", \"click\"], observed []",
+    "gesture.fistPalmFist · 25-60fps-variable · seed 4: expected [\"moveCursor\", \"click\"], observed [\"moveCursor\"]",
+    "gesture.fistPalmFist · 45fps · seed 5: expected [\"moveCursor\", \"click\"], observed [\"moveCursor\"]",
+    "gesture.fistPalmFist · 60fps-fast · seed 2: expected [\"moveCursor\", \"click\"], observed []",
+    "gesture.fistPalmFist · 60fps-fast · seed 5: expected [\"moveCursor\", \"click\"], observed [\"moveCursor\"]",
+    "gesture.fistMinimize · 45fps · seed 0: expected [\"moveCursor\", \"clickSelectingWindow\", \"minimize\"], observed []",
+    "gesture.fistMinimize · 60fps-fast · seed 0: expected [\"moveCursor\", \"clickSelectingWindow\", \"minimize\"], observed [\"moveCursor\", \"clickSelectingWindow\"]",
+    "gesture.fistMinimize · 60fps-fast · seed 2: expected [\"moveCursor\", \"clickSelectingWindow\", \"minimize\"], observed []",
+    "gesture.twoFingerScroll · 25fps-slow · seed 1: expected [\"moveCursor\", \"scroll\"], observed [\"moveCursor\", \"scroll\", \"moveCursor\"]",
+    "gesture.twoFingerScroll · 25-60fps-variable · seed 3: expected [\"moveCursor\", \"scroll\"], observed []",
+    "gesture.twoFingerScroll · 25-60fps-variable · seed 4: expected [\"moveCursor\", \"scroll\"], observed [\"moveCursor\", \"scroll\", \"moveCursor\"]",
+    "gesture.twoFingerScroll · 25-60fps-variable · seed 5: expected [\"moveCursor\", \"scroll\"], observed [\"moveCursor\", \"scroll\", \"moveCursor\"]",
+    "gesture.twoFingerScroll · 45fps · seed 3: expected [\"moveCursor\", \"scroll\"], observed [\"moveCursor\", \"scroll\", \"moveCursor\"]",
+    "gesture.twoFingerScroll · 60fps-fast · seed 2: expected [\"moveCursor\", \"scroll\"], observed [\"moveCursor\", \"scroll\", \"moveCursor\"]",
+    "gesture.twoFingerScroll · 60fps-fast · seed 4: expected [\"moveCursor\", \"scroll\"], observed []",
+    "gesture.pinchDrag · 45fps · seed 2: expected [\"moveCursor\", \"grab\", \"drag\"], observed []",
+    "gesture.twoPalmsTwoFists · 45fps · seed 2: expected [\"closeBrowserTab\"], observed []",
+    "gesture.fistThenHeldPalm · 25-60fps-variable · seed 0: expected [\"moveCursor\", \"missionControl\"], observed [\"moveCursor\"]",
+    "gesture.fistThenHeldPalm · 45fps · seed 1: expected [\"moveCursor\", \"missionControl\"], observed []",
+    "gesture.fistThenHeldPalm · 45fps · seed 2: expected [\"moveCursor\", \"missionControl\"], observed []",
+    "gesture.fistThenHeldPalm · 45fps · seed 4: expected [\"moveCursor\", \"missionControl\"], observed [\"moveCursor\"]",
+    "gesture.fistThenHeldPalm · 60fps-fast · seed 5: expected [\"moveCursor\", \"missionControl\"], observed [\"moveCursor\"]"
+  ],
+  "metrics" : {
+    "click_error_px_mean" : 2.5997921256428214,
+    "click_error_px_p95" : 6.49375810846398,
+    "click_hit_rate" : 1,
+    "flick_lag_ms_p50" : 73.4002867777277,
+    "flick_lag_ms_p95" : 94.08898737285365,
+    "flick_overshoot_pct_p95" : 1.8257735814942722,
+    "flick_overshoot_px_p95" : 4.9939835335488105,
+    "jitter_rms_px_mean" : 1.3795035138804594,
+    "jitter_rms_px_p95" : 2.0711942179981992,
+    "latency_p50_ms" : 89,
+    "latency_p95_ms" : 100,
+    "misfire_stream_rate" : 0,
+    "misfires_per_minute" : 0,
+    "missed_gesture_rate" : 0.04656862745098039,
+    "settle_ms_p50" : 246.66666666666038,
+    "settle_ms_p95" : 309.9999999999934,
+    "spurious_command_rate" : 0.012254901960784314
+  },
+  "mode" : "phase0",
+  "profiles" : [
+    "25fps-slow",
+    "25-60fps-variable",
+    "45fps",
+    "60fps-fast"
+  ],
+  "runs" : 528,
+  "scenarios" : [
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "aim.holdStill",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "aim.sweepMedium",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "aim.sweepFast",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "aim.circle",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "aim.flickRight",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "aim.flickDiagonal",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "aim.flickShort",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "click.smallTarget",
+      "runs" : 24
+    },
+    {
+      "exact" : 23,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 1,
+      "name" : "gesture.palmClick",
+      "runs" : 24
+    },
+    {
+      "exact" : 18,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 6,
+      "name" : "gesture.fistPalmFist",
+      "runs" : 24
+    },
+    {
+      "exact" : 21,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 3,
+      "name" : "gesture.fistMinimize",
+      "runs" : 24
+    },
+    {
+      "exact" : 17,
+      "extra" : 5,
+      "kind" : "positive",
+      "missed" : 2,
+      "name" : "gesture.twoFingerScroll",
+      "runs" : 24
+    },
+    {
+      "exact" : 23,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 1,
+      "name" : "gesture.pinchDrag",
+      "runs" : 24
+    },
+    {
+      "exact" : 23,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 1,
+      "name" : "gesture.twoPalmsTwoFists",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "gesture.doubleClap",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 0,
+      "name" : "gesture.twoFistsTwoPalms",
+      "runs" : 24
+    },
+    {
+      "exact" : 19,
+      "extra" : 0,
+      "kind" : "positive",
+      "missed" : 5,
+      "name" : "gesture.fistThenHeldPalm",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "negative",
+      "missed" : 0,
+      "name" : "negative.fidget",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "negative",
+      "missed" : 0,
+      "name" : "negative.scratchFace",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "negative",
+      "missed" : 0,
+      "name" : "negative.wave",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "negative",
+      "missed" : 0,
+      "name" : "negative.reachForMouse",
+      "runs" : 24
+    },
+    {
+      "exact" : 24,
+      "extra" : 0,
+      "kind" : "negative",
+      "missed" : 0,
+      "name" : "negative.typing",
+      "runs" : 24
+    }
+  ],
+  "seedsPerProfile" : 6,
+  "version" : 1
+}

@@ -1,0 +1,22 @@
+{
+  "id": "com.example.docs",
+  "name": "Docs",
+  "version": "1.0.0",
+  "run": {
+    "executable": "run.sh",
+    "timeoutSeconds": 5
+  },
+  "commands": [
+    {
+      "id": "open",
+      "title": "Open the docs",
+      "symbol": "book",
+      "phrases": [
+        "open the docs"
+      ],
+      "permissions": [
+        "openURL"
+      ]
+    }
+  ]
+}

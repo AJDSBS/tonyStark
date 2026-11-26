@@ -1,0 +1,94 @@
+name: Swift
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  portable:
+    name: Portable modules (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - name: Simulation scorecard
+        run: |
+          swift build -c release --product tonystark-bench
+          .build/release/tonystark-bench --seeds 6 --out bench-results --quiet \
+            --thresholds Benchmarks/thresholds.json --baseline Benchmarks/baseline-phase0.json
+      - name: Universal-UX scorecard
+        run: |
+          .build/release/tonystark-bench --universal --seeds 2 --ambient-hours 8 --out bench-results --quiet \
+            --thresholds Benchmarks/universal-thresholds.json
+      - name: Spatial scorecard
+        run: |
+          .build/release/tonystark-bench --suite spatial --seeds 6 --out bench-results --quiet \
+            --spatial-thresholds Benchmarks/thresholds-spatial.json
+      - name: Stark gesture scorecard
+        run: |
+          .build/release/tonystark-bench --suite stark --seeds 6 --out bench-results --quiet \
+            --stark-thresholds Benchmarks/thresholds-stark.json
+      - name: Hologram and plugin scorecard
+        run: |
+          .build/release/tonystark-bench --suite hologram --seeds 6 --out bench-results --quiet \
+            --hologram-thresholds Benchmarks/thresholds-hologram.json
+      - name: Voice corpus cache
+        uses: actions/cache@v4
+        with:
+          path: macos/.build/voice-work
+          key: voice-corpus-s1-${{ hashFiles('macos/scripts/voice/generate-corpus.py', 'macos/scripts/voice/eval-ecapa.py', 'macos/scripts/voice/requirements-*.txt') }}
+      - name: Voice scorecard
+        # Held-out seed 1 of the synthetic corpus, real ECAPA embeddings on CPU. Generated once per script change, then cached.
+        run: |
+          work=.build/voice-work
+          if [ ! -f $work/embeddings.json ]; then
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv python3-dev g++ espeak-ng > /dev/null
+            python3 -m venv $work/venv
+            $work/venv/bin/pip install -q -r scripts/voice/requirements-corpus.txt
+            TONYSTARK_VOICE_CACHE=$work/cache $work/venv/bin/python scripts/voice/generate-corpus.py --out $work/corpus --seeds 1
+            $work/venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
+            $work/venv/bin/pip install -q -r scripts/voice/requirements-offline.txt
+            TONYSTARK_VOICE_CACHE=$work/cache $work/venv/bin/python scripts/voice/eval-ecapa.py --corpus $work/corpus --out $work/embeddings.json
+            rm -rf $work/venv
+          fi
+          .build/release/tonystark-bench --suite voice --corpus $work/corpus --embeddings $work/embeddings.json \
+            --out bench-results --quiet --thresholds Benchmarks/thresholds-voice.json
+      - name: Show scorecards
+        if: always()
+        run: |
+          for f in scorecard universal spatial stark hologram voice; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scorecard
+          path: macos/bench-results/
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS app
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: python3 scripts/fetch-tracker.py
+      - run: bash scripts/fetch-fixtures.sh
+      - name: Tests, including the real tracker on photographs and decoded video
+        env:
+          TONYSTARK_POINTING_IMAGE: ${{ github.workspace }}/macos/vendor/fixtures/pointing_up.jpg
+          TONYSTARK_TWO_HAND_IMAGE: ${{ github.workspace }}/macos/vendor/fixtures/right_hands.jpg
+        run: swift test
+      - name: Which delegate does the hand tracker use on this runner?
+        # Alone, so a GPU runtime that aborts cannot fail the other tests. The answer goes to the run summary.
+        continue-on-error: true
+        env:
+          TONYSTARK_REPORT_DELEGATE: "1"
+        run: swift test --filter TrackerTests/testReportWhichDelegateTheAutomaticChoiceUses
+      - run: bash scripts/build-app.sh

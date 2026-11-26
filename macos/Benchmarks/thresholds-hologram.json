@@ -1,0 +1,127 @@
+{
+  "metrics": {
+    "hud_angle_error_pct_p50": {
+      "max": 8
+    },
+    "hud_angle_error_pct_p95": {
+      "max": 20
+    },
+    "hud_angle_error_pct_p95_unclamped": {
+      "max": 18
+    },
+    "hud_angle_error_pct_max_unclamped": {
+      "max": 40
+    },
+    "hud_fixed_angle_error_pct_p95": {
+      "min": 40
+    },
+    "hud_clamped_fraction": {
+      "max": 0.05
+    },
+    "radial_hit_agreement": {
+      "min": 1
+    },
+    "radial_geometry_error_deg_max": {
+      "max": 0.000001
+    },
+    "scene_build_us_p50": {
+      "max": 150
+    },
+    "scene_build_us_p99": {
+      "max": 500
+    },
+    "scene_elements_max": {
+      "max": 160
+    },
+    "frame_draw_calls_max": {
+      "max": 16
+    },
+    "frame_vertices_max": {
+      "max": 120000
+    },
+    "frame_overdraw_max": {
+      "max": 3
+    },
+    "frame_estimated_ms_max": {
+      "max": 8
+    },
+    "frame_budget_fraction_max": {
+      "max": 1
+    },
+    "idle_scene_empty": {
+      "min": 1
+    },
+    "cue_peak_max": {
+      "max": 0.6
+    },
+    "cue_clipped_samples": {
+      "max": 0
+    },
+    "cue_clicks": {
+      "max": 0
+    },
+    "cue_distinct_min": {
+      "min": 0.75
+    },
+    "cue_pitch_error_pct_max": {
+      "max": 1
+    },
+    "cue_latency_ms_p99": {
+      "max": 9.5
+    },
+    "cue_latency_ms_max": {
+      "max": 10
+    },
+    "cue_starts_per_second_max": {
+      "max": 16
+    },
+    "cue_voices_max": {
+      "max": 5
+    },
+    "cue_storm_peak_max": {
+      "max": 0.98
+    },
+    "panel_sample_rate_hz_max": {
+      "max": 2
+    },
+    "panel_history_kib": {
+      "max": 64
+    },
+    "plugin_dispatch_us_p99": {
+      "max": 1000
+    },
+    "plugin_passthrough_us_p99": {
+      "max": 1000
+    },
+    "plugin_passthrough_us_p99_under_load": {
+      "max": 1000
+    },
+    "plugin_isolation_rate": {
+      "min": 1
+    },
+    "manifest_validation_rate": {
+      "min": 1
+    },
+    "manifest_false_rejection_rate": {
+      "max": 0
+    },
+    "stress_events": {
+      "min": 5000
+    },
+    "stress_frame_us_p99": {
+      "max": 2000
+    },
+    "stress_frame_us_max": {
+      "max": 16000
+    },
+    "stress_elements_max": {
+      "max": 160
+    },
+    "stress_returns_to_idle": {
+      "min": 1
+    },
+    "stress_plugin_ignored_fraction": {
+      "max": 0.25
+    }
+  }
+}
