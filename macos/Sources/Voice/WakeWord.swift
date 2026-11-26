@@ -41,25 +41,78 @@ public struct KeywordMatcher: Equatable, Sendable {
     public var greetings: Set<String> = ["hey", "ok", "okay", "hi", "yo", "um", "uh", "oh"]
     /// Words the recognizer marks below this are not trusted as the wake word.
     public var minimumConfidence = 0.3
+    /// Real words and names that sound close to "Jarvis" and must never wake it, checked before
+    /// any sound-alike rule. Kept apart from `nearMisses` so the phonetic rule can be audited
+    /// against it: every entry is a real word or name, and those that fit `soundsLikeJarvis` are why it is here.
+    public var negatives: Set<String> = ["jarvik", "jarvic", "jarvick", "travis", "travers", "davis", "davies", "mavis", "marvis", "purvis",
+                                         "service", "services", "nervous", "harvest", "harvey", "marvin", "marvel", "jars", "jarring", "jarrod",
+                                         "jared", "jarred", "garvis", "garvey", "harvis", "carvis", "parvis", "avis", "jervois", "darwin",
+                                         "jarvie", "gervase", "elvis", "curves", "serves", "nerves", "starves", "carves", "jarful", "travels",
+                                         "darvon", "jervey", "gervais", "jarvison", "larvis", "larva", "larvae"]
+    /// Recognizer spellings of "Jarvis" seen on the development seeds (faster-whisper small.en on
+    /// seeds 0, 4 and 5 of the synthetic corpus), accepted as the first word like `accepted`.
+    public var learned: Set<String> = []
 
     public init() {}
 
-    /// The index of the wake word in `words`, or nil.
+    /// The index of the wake word in `words`, or nil. A spelling the recognizer splits in two
+    /// ("jar vis", "jarv is") counts when the two halves together are the wake word.
     public func match(_ words: [TranscriptWord]) -> Int? {
         for (index, word) in words.prefix(2).enumerated() {
             let token = Words.tokenize(word.text).joined()
             if index == 0, greetings.contains(token), words.count > 1 { continue }
-            return isKeyword(token) && word.confidence >= minimumConfidence ? index : nil
+            if isKeyword(token) { return word.confidence >= minimumConfidence ? index : nil }
+            if index + 1 < words.count, word.confidence >= minimumConfidence, words[index + 1].confidence >= minimumConfidence,
+               isSplitKeyword(token, Words.tokenize(words[index + 1].text).joined()) { return index }
+            return nil
         }
         return nil
     }
 
     public func isKeyword(_ token: String) -> Bool {
-        if accepted.contains(token) { return true }
-        if nearMisses.contains(token) { return false }
+        if accepted.contains(token) || learned.contains(token) { return true }
+        if nearMisses.contains(token) || negatives.contains(token) { return false }
         if Self.soundsLikeKeyword(token) { return true }
+        if Self.soundsLikeJarvis(token) { return true }
         guard token.hasPrefix("j") else { return false }
         return token.count >= 5 && Words.editDistance(token, keyword) <= 1
+    }
+
+    /// "jar" + "vis" and the like: a short first half that starts like the wake word and a second
+    /// half of at most four letters, which together sound like it.
+    func isSplitKeyword(_ first: String, _ second: String) -> Bool {
+        guard first.count >= 3, first.count <= 4, !second.isEmpty, second.count <= 4,
+              ["jar", "jer", "dar", "der", "jav", "dja"].contains(where: first.hasPrefix) else { return false }
+        return isKeyword(first + second)
+    }
+
+    /// The shape of "Jarvis" as a recognizer spells it: an onset of j, dj, dg, d (Whisper's voiced
+    /// mishearing) or a soft g; one or two vowels; r; v, f, b or w; one or two vowels; then s, ss, z,
+    /// sh or ce at the end, five to eight letters in all. "Jarvis", "Jervis", "Darvish", "Jarvus",
+    /// "Djarvis" and "Jarviz" fit. "Travis", "service", "Jarvik", "Davis", "Marvin", "drives" (no
+    /// vowel before the r) and "derives" (a vowel between r and v) do not; real words and names that
+    /// do fit are listed in `negatives`.
+    public static func soundsLikeJarvis(_ token: String) -> Bool {
+        let letters = Array(token)
+        guard letters.count >= 5, letters.count <= 8 else { return false }
+        let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
+        var i = 0
+        if letters.starts(with: ["d", "j"]) || letters.starts(with: ["d", "g"]) { i = 2 }
+        else if letters[0] == "j" || letters[0] == "d" { i = 1 }
+        else if letters[0] == "g", "eiy".contains(letters[1]) { i = 1 }
+        else { return false }
+        func vowelRun() -> Bool {
+            let start = i
+            while i < letters.count, vowels.contains(letters[i]) || (i > start && letters[i] == "y") { i += 1 }
+            return i - start >= 1 && i - start <= 2
+        }
+        guard vowelRun(), i < letters.count, letters[i] == "r" else { return false }
+        i += 1
+        guard i < letters.count, "vfbw".contains(letters[i]) else { return false }
+        i += 1
+        guard vowelRun() else { return false }
+        let tail = String(letters[i...])
+        return ["s", "ss", "z", "sh", "ce"].contains(tail)
     }
 
     static func soundsLikeKeyword(_ token: String) -> Bool {
