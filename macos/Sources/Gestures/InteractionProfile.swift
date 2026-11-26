@@ -49,11 +49,25 @@ public struct InteractionProfile: Codable, Equatable {
     public var adaptsToUser: Bool
     /// Be more patient with poor light: debounce poses and bridge lost frames when the light monitor says it is needed.
     public var compensatesLighting: Bool
+    /// The Stark gestures (zoom, flick, toss, push, Space swipes, radial menu). On unless the user turns them off.
+    public var starkGestures: Bool
 
     public init(grammar: Grammar = .unified, accessibility: AccessibilityOptions = AccessibilityOptions(),
-                pose: PersonalPoseProfile = .standard, adaptsToUser: Bool = true, compensatesLighting: Bool = true) {
+                pose: PersonalPoseProfile = .standard, adaptsToUser: Bool = true, compensatesLighting: Bool = true,
+                starkGestures: Bool = true) {
         self.grammar = grammar; self.accessibility = accessibility; self.pose = pose; self.adaptsToUser = adaptsToUser
-        self.compensatesLighting = compensatesLighting
+        self.compensatesLighting = compensatesLighting; self.starkGestures = starkGestures
+    }
+
+    private enum CodingKeys: String, CodingKey { case grammar, accessibility, pose, adaptsToUser, compensatesLighting, starkGestures }
+
+    /// Profiles saved before the Stark gestures existed have no switch for them, and get them on.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(grammar: try values.decode(Grammar.self, forKey: .grammar), accessibility: try values.decode(AccessibilityOptions.self, forKey: .accessibility),
+                  pose: try values.decode(PersonalPoseProfile.self, forKey: .pose), adaptsToUser: try values.decode(Bool.self, forKey: .adaptsToUser),
+                  compensatesLighting: try values.decode(Bool.self, forKey: .compensatesLighting),
+                  starkGestures: try values.decodeIfPresent(Bool.self, forKey: .starkGestures) ?? true)
     }
 
     public static let standard = InteractionProfile()
@@ -64,7 +78,7 @@ public struct InteractionProfile: Codable, Equatable {
 
     public var gestureOptions: GestureOptions {
         GestureOptions(timeScale: accessibility.timeScale, extraShortcuts: grammar == .extended && !accessibility.oneHanded,
-                       oneHanded: accessibility.oneHanded, armStillness: grammar == .unified ? 0.05 : nil)
+                       oneHanded: accessibility.oneHanded, armStillness: grammar == .unified ? 0.05 : nil, stark: starkGestures)
     }
 }
 

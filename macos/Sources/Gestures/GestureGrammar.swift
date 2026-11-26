@@ -9,14 +9,27 @@ import Foundation
 /// - **Pinch holds**: pinch to grab, move, open to let go.
 /// - **Two fingers scroll.**
 /// - **One hand works on the thing you point at; two hands work on the system.**
+/// - **A palm held still is then moved** (pushed to dismiss, swept to change Space); **a held window is released with a stroke**
+///   (to the side to send it to the next screen, upward to toss it away); **two pinching hands zoom and turn.**
+/// The movement that finishes a step, for gestures whose pose alone does not tell them apart: sweeping a palm left or
+/// right is the same pose as holding it still.
+public enum GrammarMotion: String, Equatable {
+    case spread, turn, flickSideways, tossUp, pushIn, sweepLeft, sweepRight, holdOpen
+}
+
 public struct GrammarStep: Equatable {
     public let hands: Int
     public let pose: Pose
-    public init(_ pose: Pose, hands: Int = 1) { self.pose = pose; self.hands = hands }
+    public let motion: GrammarMotion?
+    public init(_ pose: Pose, hands: Int = 1, motion: GrammarMotion? = nil) { self.pose = pose; self.hands = hands; self.motion = motion }
 }
 
 public enum GrammarMeaning: String {
     case aim, open, close, hold, scroll
+    /// A palm pushed away: the thing in front is sent away.
+    case dismiss
+    /// A palm swept to the side: move to the next one.
+    case navigate
 }
 
 public struct GrammarEntry: Equatable {
@@ -31,6 +44,8 @@ public struct GrammarEntry: Equatable {
     /// Part of the core grammar. Entries that are not duplicate a command the core already has.
     public let core: Bool
     public let how: String
+    /// One of the Stark gestures, which `GestureOptions.stark` turns on and off as a set.
+    public var stark = false
 
     public var usesTwoHands: Bool { steps.contains { $0.hands == 2 } }
 }
@@ -62,23 +77,44 @@ public enum GestureGrammar {
                      how: "Make a fist, then hold an open palm for about a second."),
         GrammarEntry(id: "missionControlClap", name: "Mission Control by clapping", command: "missionControl",
                      steps: [GrammarStep(.palm, hands: 2), GrammarStep(.palm, hands: 2)], meaning: .open, extends: nil, core: false,
-                     how: "Clap both hands together twice, quickly.")
+                     how: "Clap both hands together twice, quickly."),
+        GrammarEntry(id: "zoom", name: "Zoom", command: "zoom", steps: [GrammarStep(.pinch, hands: 2, motion: .spread)], meaning: .hold,
+                     extends: nil, core: false, how: "Pinch with both hands and hold a moment, then move them apart or together.", stark: true),
+        GrammarEntry(id: "rotate", name: "Rotate", command: "rotate", steps: [GrammarStep(.pinch, hands: 2, motion: .turn)], meaning: .hold,
+                     extends: nil, core: false, how: "Pinch with both hands and hold a moment, then turn them around each other.", stark: true),
+        GrammarEntry(id: "flick", name: "Flick a window to the next screen", command: "moveWindowToDisplay",
+                     steps: [GrammarStep(.point), GrammarStep(.pinch), GrammarStep(.pinch, motion: .flickSideways)], meaning: .hold, extends: "grab",
+                     core: false, how: "While you hold a window, let go with a fast stroke toward the screen beside it.", stark: true),
+        GrammarEntry(id: "toss", name: "Toss a window to close it", command: "closeGrabbedWindow",
+                     steps: [GrammarStep(.point), GrammarStep(.pinch), GrammarStep(.pinch, motion: .tossUp)], meaning: .hold, extends: "grab",
+                     core: false, how: "While you hold a window, let go with a fast stroke upward.", stark: true),
+        GrammarEntry(id: "push", name: "Push to dismiss", command: "dismiss", steps: [GrammarStep(.palm, motion: .pushIn)], meaning: .dismiss,
+                     extends: nil, core: false, how: "Hold an open palm still, then push it at the camera and stop.", stark: true),
+        GrammarEntry(id: "swipeLeft", name: "Previous Space", command: "switchSpace.left", steps: [GrammarStep(.palm, motion: .sweepLeft)],
+                     meaning: .navigate, extends: nil, core: false, how: "Hold a flat palm still, then sweep it to the left in one stroke and stop.", stark: true),
+        GrammarEntry(id: "swipeRight", name: "Next Space", command: "switchSpace.right", steps: [GrammarStep(.palm, motion: .sweepRight)],
+                     meaning: .navigate, extends: nil, core: false, how: "Hold a flat palm still, then sweep it to the right in one stroke and stop.", stark: true),
+        GrammarEntry(id: "radialMenu", name: "Radial menu", command: "radialMenu",
+                     steps: [GrammarStep(.point), GrammarStep(.palm), GrammarStep(.palm, motion: .holdOpen)], meaning: .open, extends: "click", core: false,
+                     how: "After a click, keep the palm open for a second. Move your hand toward a wedge and close your fist to choose it; push the palm to close the menu.",
+                     stark: true)
     ]
 
     /// The entries in force for these options: the extras only when they are on, and one-handed use drops what needs two hands.
     public static func entries(for options: GestureOptions) -> [GrammarEntry] {
         entries.filter { entry in
             if options.oneHanded && entry.usesTwoHands { return false }
+            if entry.stark { return options.stark }
             if entry.core { return true }
             if entry.id == "missionControlHeldPalm" { return options.fistThenPalmOpensMissionControl }
             return options.extraShortcuts
         }
     }
 
-    /// Commands the core grammar offers that these options leave without any gesture.
+    /// Commands the core grammar (and the Stark gestures, when they are on) offers that these options leave without any gesture.
     public static func unreachableCommands(for options: GestureOptions) -> [String] {
         let reachable = Set(entries(for: options).map(\.command))
-        return Set(entries.filter(\.core).map(\.command)).subtracting(reachable).sorted()
+        return Set(entries.filter { $0.core || ($0.stark && options.stark) }.map(\.command)).subtracting(reachable).sorted()
     }
 
     /// Whether `entry` continues the entry `id`, directly or through the entries between them.
@@ -120,6 +156,7 @@ public enum GestureGrammar {
     public static func cheatSheet(for options: GestureOptions) -> String {
         var lines = ["Point aims. Open palm opens. Fist closes. Pinch holds. Two fingers scroll.",
                      "One hand works on what you point at; two hands work on the whole Mac."]
+        if options.stark { lines.append("Stark: a held palm is pushed to dismiss and swept to change Space; a held window is flicked to another screen or tossed up to close; two pinching hands zoom and turn.") }
         for entry in entries(for: options) where entry.id != "aim" { lines.append("\(entry.name): \(entry.how)") }
         let missing = unreachableCommands(for: options)
         if !missing.isEmpty { lines.append("Not available with these settings: \(missing.joined(separator: ", ")).") }

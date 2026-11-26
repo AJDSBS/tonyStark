@@ -67,7 +67,7 @@
       "min": 0.9
     },
     "misfires_per_hour": {
-      "max": 1.2
+      "max": 1.0
     },
     "cursor_wakes_per_hour": {
       "max": 12

@@ -70,6 +70,9 @@ public struct Track<Value: Interpolatable> {
 public struct HandTimeline {
     public private(set) var pose: Track<HandPoseBlend>
     public private(set) var center: Track<Point>
+    /// How far the palm is from the camera, as a multiple of the sensor profile's distance. Pushing a palm at the camera
+    /// takes it below 1 and the hand looks larger.
+    public private(set) var depth = Track<Double>(1)
     public private(set) var absences: [Range<Double>] = []
     public private(set) var time: Double
     public var shape: HandShape?
@@ -80,6 +83,7 @@ public struct HandTimeline {
 
     public var currentPose: HandPoseBlend { pose.last }
     public var currentCenter: Point { center.last }
+    public var currentDepth: Double { depth.last }
 
     public func isPresent(at t: Double) -> Bool { !absences.contains { $0.contains(t) } }
 
@@ -91,11 +95,12 @@ public struct HandTimeline {
     nonisolated(unsafe) public static var holdStretch = 1.0
 
     /// Changes pose and/or moves the palm over `duration` seconds.
-    public mutating func go(pose newPose: HandPoseBlend? = nil, to newCenter: Point? = nil, over duration: Double,
+    public mutating func go(pose newPose: HandPoseBlend? = nil, to newCenter: Point? = nil, depth newDepth: Double? = nil, over duration: Double,
                             ease: Ease = .smooth, moveEase: Ease = .minimumJerk) {
         let end = time + duration
         if let newPose { pose.append(from: time, to: end, value: newPose, ease: ease) }
         if let newCenter { center.append(from: time, to: end, value: newCenter, ease: moveEase) }
+        if let newDepth { depth.append(from: time, to: end, value: newDepth, ease: moveEase) }
         time = end
     }
 

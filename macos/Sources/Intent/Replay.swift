@@ -8,6 +8,11 @@ public struct TimedCommand: Equatable {
     public let command: Command
 }
 
+public struct TimedHologramEvent: Equatable {
+    public let time: Double
+    public let event: HologramEvent
+}
+
 public struct ReplayResult {
     public var frames = 0
     public var duration = 0.0
@@ -15,6 +20,8 @@ public struct ReplayResult {
     public var commands: [TimedCommand] = []
     /// Distinct consecutive gesture status lines, as the HUD would have shown them.
     public var gestureLabels: [String] = []
+    /// Every hologram event the engine emitted, with the time it did.
+    public var hologramEvents: [TimedHologramEvent] = []
 
     /// The commands that act on the computer, without the releases and selection clears
     /// the engine sends whenever it resets.
@@ -59,6 +66,9 @@ final class ReplayPresenter: IntentPresenter {
     func hideCloseTabStatus() {}
     func showTarget(at point: CGPoint, message: String, live: Bool) {}
     func hideTarget() {}
+    var now = 0.0
+    var hologramEvents: [TimedHologramEvent] = []
+    func hologram(_ event: HologramEvent) { hologramEvents.append(TimedHologramEvent(time: now, event: event)) }
 }
 
 /// The Gestures and Intent pipeline with a silent presenter and a recording executor,
@@ -82,14 +92,16 @@ public final class ReplayEngine {
 
     public var commands: [TimedCommand] { recorder.commands }
     public var gestureLabels: [String] { presenter.gestureLabels }
+    /// Every hologram event the engine emitted, with the wall time it did.
+    public var hologramEvents: [TimedHologramEvent] { presenter.hologramEvents }
 
     public func process(_ frame: HandFrame, wall: Double) {
-        recorder.now = wall
+        recorder.now = wall; presenter.now = wall
         engine.process(frame)
     }
 
     public func expire(wall: Double) {
-        recorder.now = wall
+        recorder.now = wall; presenter.now = wall
         engine.expire(at: wall)
     }
 }
@@ -128,6 +140,7 @@ public enum Replay {
         result.duration = last.time - first.time
         result.commands = replay.commands
         result.gestureLabels = replay.gestureLabels
+        result.hologramEvents = replay.hologramEvents
         return result
     }
 }

@@ -78,6 +78,8 @@ extension ScenarioSpec {
     /// Ambient activities with how often each happens, in tenths of a percent of a working day.
     public static let day: [(spec: ScenarioSpec, weight: Int)] = [
         (typing, 240), (reachForMouse, 150), (fidget, 190), (wave, 30), (scratchFace, 50), (scratchHead, 30),
-        (drinking, 80), (phone, 90), (gesticulate, 100), (applause, 10)
+        (drinking, 80), (phone, 90), (gesticulate, 100), (applause, 10),
+        (leanIn, 60), (swatFly, 6), (stretch, 12), (handOver, 20), (adjustGlasses, 30), (faceRubWhileHolding, 15), (holdPaper, 25),
+        (waveAfterStill, 20), (palmHold, 15), (reachPastCamera, 25)
     ]
 }

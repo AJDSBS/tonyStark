@@ -113,8 +113,10 @@ public struct HandTruth {
     public var blend: HandPoseBlend
     public var center: Point
     public var shape: HandShape
-    public init(present: Bool, blend: HandPoseBlend, center: Point, shape: HandShape) {
-        self.present = present; self.blend = blend; self.center = center; self.shape = shape
+    /// Distance from the camera as a multiple of the profile's.
+    public var depth: Double
+    public init(present: Bool, blend: HandPoseBlend, center: Point, shape: HandShape, depth: Double = 1) {
+        self.present = present; self.blend = blend; self.center = center; self.shape = shape; self.depth = depth
     }
 }
 
@@ -195,7 +197,7 @@ public struct SensorSimulator {
                 let points = HandModel.rotated(HandModel.landmarks(blend, shape: hand.shape), roll: o.roll, yaw: o.yaw, pitch: o.pitch)
                 var tracked = HandModel.project(points, anchor: Point(hand.center.x + driftX[i].value + commonX + shake.x,
                                                                       hand.center.y + driftY[i].value + commonY + shake.y),
-                                                distance: profile.distance, camera: camera, handedness: hand.shape.handedness)
+                                                distance: profile.distance * hand.depth, camera: camera, handedness: hand.shape.handedness)
                 var image = tracked.image, world = tracked.world
                 for name in TrackedHand.jointNames {
                     if let p = image[name] { image[name] = Point(p.x + own * sx * jitter.gaussian(), p.y + own * sy * jitter.gaussian()) }
@@ -227,7 +229,7 @@ public enum StreamGenerator {
         func truths(_ t: Double) -> [HandTruth] {
             scenario.hands.map { timeline in
                 HandTruth(present: timeline.isPresent(at: t), blend: timeline.pose.value(at: t),
-                          center: timeline.center.value(at: t), shape: timeline.shape ?? handShape)
+                          center: timeline.center.value(at: t), shape: timeline.shape ?? handShape, depth: timeline.depth.value(at: t))
             }
         }
         // The tilt of each hand is the sensor's, so the truth aim must use the same orientations: a second
@@ -236,7 +238,7 @@ public enum StreamGenerator {
         let truth: (Double) -> Point? = { t in
             guard let timeline = scenario.hands.first, timeline.isPresent(at: t) else { return nil }
             return reference.truthTip(of: HandTruth(present: true, blend: timeline.pose.value(at: t), center: timeline.center.value(at: t),
-                                                    shape: timeline.shape ?? handShape), hand: 0)
+                                                    shape: timeline.shape ?? handShape, depth: timeline.depth.value(at: t)), hand: 0)
         }
         var delivered: [DeliveredFrame] = []
         while sensor.time < scenario.duration {
@@ -251,7 +253,7 @@ extension SensorSimulator {
     public func truthTip(of hand: HandTruth, hand index: Int) -> Point? {
         let o = orientations[index]
         let points = HandModel.rotated(HandModel.landmarks(hand.blend, shape: hand.shape), roll: o.roll, yaw: o.yaw, pitch: o.pitch)
-        return HandModel.project(points, anchor: hand.center, distance: profile.distance, camera: profile.camera,
+        return HandModel.project(points, anchor: hand.center, distance: profile.distance * hand.depth, camera: profile.camera,
                                  handedness: hand.shape.handedness).image["indexTip"]
     }
 }

@@ -33,10 +33,13 @@ public struct GestureOptions: Equatable {
     /// A pointing hand arms the cursor only if it stays within this distance (a fraction of the camera image) while it
     /// holds; a hand that is waving about while a finger happens to be up does not. Nil arms wherever the hand is.
     public var armStillness: Double?
+    /// The Stark gestures: two-hand zoom and rotate, flicking and tossing a held window, palm push, Space swipes and the
+    /// radial menu. They are on unless the user turns them off.
+    public var stark: Bool
 
-    public init(timeScale: Double = 1, extraShortcuts: Bool = true, oneHanded: Bool = false, armStillness: Double? = nil) {
+    public init(timeScale: Double = 1, extraShortcuts: Bool = true, oneHanded: Bool = false, armStillness: Double? = nil, stark: Bool = true) {
         self.timeScale = min(3, max(0.5, timeScale)); self.extraShortcuts = extraShortcuts; self.oneHanded = oneHanded
-        self.armStillness = armStillness
+        self.armStillness = armStillness; self.stark = stark
     }
 
     /// Every gesture Tony Stark has ever recognized; what the engine did before the grammar was unified.

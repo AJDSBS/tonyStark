@@ -47,6 +47,10 @@ public struct RunResult {
     public let stream: SyntheticStream
     public let commands: [TimedCommand]
     public let cursor: [CursorSample]
+    /// What the engine told the holographic HUD, with the time it did.
+    public var hologramEvents: [TimedHologramEvent] = []
+    /// The distinct status lines the engine showed, in order.
+    public var gestureLabels: [String] = []
     /// Wall-clock microseconds the Gestures and Intent pipeline spent on each frame.
     public var frameMicroseconds: [Double] = []
 
@@ -161,6 +165,8 @@ public enum BenchRunner {
         var result = RunResult(scenario: scenario, profile: profile, seed: seed, session: session, stream: stream,
                                commands: replay.commands, cursor: cursor)
         result.frameMicroseconds = micros
+        result.hologramEvents = replay.hologramEvents
+        result.gestureLabels = replay.gestureLabels
         return result
     }
 }

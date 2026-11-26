@@ -28,11 +28,13 @@ public enum CursorSmoothing: Equatable {
 public final class IntentEngine {
     public var layout: DisplayLayout
     public var latency: LatencyMonitor?
-    private unowned let context: IntentContext
-    private let executor: CommandExecutor
-    private unowned let presenter: IntentPresenter
+    unowned let context: IntentContext
+    let executor: CommandExecutor
+    unowned let presenter: IntentPresenter
 
-    private var machine = GestureMachine()
+    var machine = GestureMachine()
+    var stark = StarkGestures()
+    var starkEnabled = true
     /// How this person uses Tony Stark: grammar, accessibility options and their own pose thresholds. The default keeps
     /// every gesture on and adapts to nothing, which is how the engine behaved before profiles existed.
     public var profile = InteractionProfile.legacy {
@@ -70,25 +72,25 @@ public final class IntentEngine {
     /// reads `cursor(at:)`, so camera frames and screen refreshes do not both move it.
     public var rendersCursorExternally = false
     private var cursorHold = CursorHold()
-    private var activeRoute: Route?
-    private var selector = RouteSelector()
-    private var observations: [String: (time: Double, hand: HandSample)] = [:]
-    private var lastPoint: CGPoint?
+    var activeRoute: Route?
+    var selector = RouteSelector()
+    var observations: [String: (time: Double, hand: HandSample)] = [:]
+    var lastPoint: CGPoint?
     private var lastAim: Point?
     private var dragAnchor: Point?
     private var dragAim: Point?
-    private var dragScreen: CGPoint?
+    var dragScreen: CGPoint?
     private var twoHandGesture = TwoHandGesture()
     private var doubleClap = DoubleClapGesture()
     private var twoHandCameraID: String?
-    private var timing = FrameTiming(captured: 0)
+    var timing = FrameTiming(captured: 0)
 
     public init(context: IntentContext, executor: CommandExecutor, presenter: IntentPresenter, layout: DisplayLayout) {
         self.context = context; self.executor = executor; self.presenter = presenter; self.layout = layout
         executor.browserCloseReport = { [weak self] message in self?.setCloseTabStatus(message) }
     }
 
-    private var live: Bool { context.isLive }
+    var live: Bool { context.isLive }
 
     // MARK: Frames
 
@@ -132,10 +134,19 @@ public final class IntentEngine {
         let clapHands = frame.hands.enumerated().compactMap { index, hand in
             ClapHand(image: hand.image, pose: samples[index]?.pose, aspectRatio: frame.aspectRatio)
         }
+        if starkEnabled, stark.radial.isOpen, samples.count == 2, !profile.accessibility.oneHanded { closeRadial(pushed: false) }
         if !profile.accessibility.oneHanded,
-           twoHandsTakePriority(samples.map { $0?.pose }, clapHands: clapHands, cameraID: cameraID, at: frame.time) {
+           twoHandsTakePriority(samples.map { $0?.pose }, clapHands: clapHands, aspect: frame.aspectRatio, cameraID: cameraID, at: frame.time) {
             observations.removeValue(forKey: cameraID)
             return
+        }
+        if starkEnabled {
+            let chosen = profile.accessibility.oneHanded && samples.count == 2
+                ? samples.indices.first { samples[$0]?.pose == .point } ?? samples.indices.first { samples[$0] != nil } : nil
+            let palm: ClapHand? = (chosen ?? (frame.hands.count == 1 ? 0 : nil)).flatMap { index in
+                ClapHand(image: frame.hands[index].image, pose: sample?.pose, aspectRatio: frame.aspectRatio)
+            }
+            if starkSingleHand(palm, cameraID: cameraID, at: frame.time) { return }
         }
         if let sample { observations[cameraID] = (frame.time, sample) }
         else { observations.removeValue(forKey: cameraID) }
@@ -174,7 +185,7 @@ public final class IntentEngine {
             tremor.update(Point(min(1, max(0, mapped.x)) * width, min(1, max(0, mapped.y)) * width * bounds.height / bounds.width), at: frame.time)
         }
         let actions = machine.update(sample, at: frame.time)
-        handle(actions, now: frame.time)
+        handle(actions, now: frame.time, handVisible: sample != nil)
         if !machine.armed && sample?.pose == .point {
             presenter.setStatus("Hold your pointing pose to arm the cursor on \(layout.displayName(route.displayID)).")
         }
@@ -188,7 +199,8 @@ public final class IntentEngine {
 
     /// Expires a stale hand or armed state. Call on a timer while cameras run.
     public func expire(at now: Double) {
-        handle(machine.expire(at: now), now: now)
+        starkExpire(at: now)
+        if !stark.radial.isOpen { handle(machine.expire(at: now), now: now) }
     }
 
     // MARK: Cursor
@@ -212,6 +224,8 @@ public final class IntentEngine {
         appliedSmoothing = nil
         resetInteraction()
         machine = GestureMachine(options: profile.gestureOptions)
+        stark = StarkGestures(timeScale: profile.gestureOptions.timeScale)
+        starkEnabled = profile.gestureOptions.stark
         resetTwoHandGestures()
     }
 
@@ -263,8 +277,8 @@ public final class IntentEngine {
 
     // MARK: Two hands
 
-    private func twoHandsTakePriority(_ poses: [Pose?], clapHands: [ClapHand], cameraID: String, at now: Double) -> Bool {
-        let trackingPair = twoHandGesture.suppressesSingleHand(at: now) || doubleClap.suppressesOtherGestures(at: now)
+    private func twoHandsTakePriority(_ poses: [Pose?], clapHands: [ClapHand], aspect: Double, cameraID: String, at now: Double) -> Bool {
+        let trackingPair = twoHandGesture.suppressesSingleHand(at: now) || doubleClap.suppressesOtherGestures(at: now) || stark.transform.isEngaged
         // Once a pair is seen, keep its camera even as the one-hand route resets.
         let commandCamera = trackingPair ? twoHandCameraID : activeRoute?.cameraID ?? context.selectedCameraID
         guard cameraID == commandCamera else { return trackingPair || poses.count == 2 }
@@ -288,6 +302,14 @@ public final class IntentEngine {
             let hint = clappedTwice || !doubleClap.inProgress ? "DOUBLE CLAP · MISSION CONTROL"
                 : doubleClap.waitingForSecondClap ? "CLAP ONCE MORE" : "CLAPPING"
             presenter.setGesture("\(hint) · \(live ? "LIVE" : "PREVIEW")")
+            return true
+        }
+        if starkEnabled, starkTransform(clapHands, aspect: aspect, at: now) {
+            twoHandGesture = TwoHandGesture()
+            executor.cancelBrowserClose()
+            if !trackingPair {
+                resetInteraction(); selector.reset(); observations.removeAll()
+            }
             return true
         }
         let wasReadyToClose = twoHandGesture.readyCommand == .closeTab
@@ -352,7 +374,7 @@ public final class IntentEngine {
 
     /// Marks the current frame as having produced an action. In preview this is the
     /// moment the command would have been sent, so latency can be measured without live control.
-    private func stampAction() { timing.actionDispatched = MonotonicClock.now() }
+    func stampAction() { timing.actionDispatched = MonotonicClock.now() }
 
     private func aim(_ point: Point, at now: Double) {
         guard let route = activeRoute, let mapped = route.mapping.map(point), let r = layout.bounds(of: route.displayID) else { return }
@@ -398,7 +420,7 @@ public final class IntentEngine {
         stampAction()
     }
 
-    private func handle(_ actions: [GestureAction], now: Double) {
+    private func handle(_ actions: [GestureAction], now: Double, handVisible: Bool = false) {
         for action in actions {
             switch action {
             case .armed:
@@ -470,6 +492,7 @@ public final class IntentEngine {
                 if live, case .failed(let error) = executor.perform(.grabWindow(at: target)) { presenter.setStatus(error) }
                 else { presenter.setStatus(live ? "Window grabbed. Move your hand; open the pinch to drop." : "PREVIEW: grabbed target. Move your pinched hand to test the drag.") }
                 stampAction()
+                starkWindowLifted(at: target, now: now)
             case .drag(let anchor):
                 guard let route = activeRoute, let r = layout.bounds(of: route.displayID),
                       let start = dragAnchor, let reference = dragAim, let screen = dragScreen,
@@ -481,14 +504,17 @@ public final class IntentEngine {
                 case .legacy: filtered = legacyFilter.update(delta, at: now)
                 case .smooth: filtered = smoother.smooth(delta, aspect: r.height / r.width, at: now)
                 }
-                let target = layout.clamp(CGPoint(x: screen.x + filtered.x * r.width, y: screen.y + filtered.y * r.height))
+                let followed = CGPoint(x: screen.x + filtered.x * r.width, y: screen.y + filtered.y * r.height)
+                let target = layout.clamp(followed)
                 presenter.showTarget(at: target, message: live ? "GRAB" : "PREVIEW GRAB", live: live)
+                starkWindowMoved(to: target, hand: followed, now: now)
                 if live {
                     _ = executor.perform(.moveCursor(target))
                     if case .failed(let error) = executor.perform(.dragWindow(to: target)) { presenter.setStatus(error) }
                 }
                 stampAction()
             case .release:
+                starkWindowReleased(handVisible: handVisible)
                 _ = executor.perform(.releaseWindow); dragAnchor = nil; dragAim = nil; dragScreen = nil
                 resetCursorFilters(); presenter.hideTarget(); lastPoint = nil; lastAim = nil
             }

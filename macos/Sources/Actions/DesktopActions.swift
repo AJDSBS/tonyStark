@@ -47,11 +47,25 @@ public final class DesktopActions: CommandExecutor {
             control.clearSelection()
         case .closeBrowserTab:
             return startBrowserClose()
-        case .zoom, .rotate, .moveWindowToDisplay, .closeGrabbedWindow, .dismiss, .switchSpace, .plugin:
+        case .zoom(let factor, _):
+            if let reason = control.zoom(by: factor) { return .failed(reason) }
+        case .rotate(let radians, _):
+            if let reason = control.rotate(by: radians) { return .failed(reason) }
+        case .moveWindowToDisplay(let display):
+            if let reason = control.moveWindow(toDisplay: display) { return .failed(reason) }
+        case .closeGrabbedWindow:
+            if let reason = control.closeGrabbedWindow() { return .failed(reason) }
+        case .dismiss:
+            if let reason = control.dismiss() { return .failed(reason) }
+        case .switchSpace(let direction):
+            if let reason = control.switchSpace(direction) { return .failed(reason) }
+        case .plugin:
             return .failed("Not available yet.")
         }
         return .done
     }
+
+    public func windowPreview(at point: CGPoint) -> WindowPreview? { control.windowPreview(at: point) }
 
     public func prepareBrowserClose(at time: Double) -> BrowserCloseCandidate? {
         preparedTarget = control.browserTabTarget()

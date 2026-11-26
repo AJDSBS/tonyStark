@@ -1,3 +1,37 @@
 {
-  "metrics": {}
+  "metrics": {
+    "gesture_hit_rate": {
+      "min": 0.97
+    },
+    "gesture_hit_rate_min": {
+      "min": 0.9
+    },
+    "missed_rate": {
+      "max": 0.03
+    },
+    "spurious_rate": {
+      "max": 0
+    },
+    "time_to_command_ms_p50": {
+      "max": 400
+    },
+    "time_to_command_ms_p95": {
+      "max": 800
+    },
+    "negative_misfire_rate": {
+      "max": 0
+    },
+    "negative_misfires_per_minute": {
+      "max": 0
+    },
+    "ambient_false_fires_per_hour": {
+      "max": 0
+    },
+    "ambient_hours": {
+      "min": 2
+    },
+    "pipeline_frame_us_p99": {
+      "max": 200
+    }
+  }
 }

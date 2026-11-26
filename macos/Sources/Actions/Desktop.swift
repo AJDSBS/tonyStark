@@ -287,4 +287,127 @@ final class DesktopControl {
         return nil
     }
     func release() { window = nil }
+
+    private static let zoomStep = log(1.1)
+    private static let rotateStep = 0.5
+    private var pendingZoom = 0.0
+    private var pendingRotation = 0.0
+
+    private func press(_ key: Int, flags: CGEventFlags) -> Bool {
+        guard isTrusted,
+              let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: false) else { return false }
+        down.flags = flags
+        up.flags = flags
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        return true
+    }
+
+    /// Zoom arrives as small multiplicative deltas; each time they add up to a 10% step the app gets Command-plus or Command-minus.
+    func zoom(by factor: Double) -> String? {
+        guard isTrusted else { return "Accessibility access is required to zoom." }
+        guard factor > 0 else { return nil }
+        pendingZoom += log(factor)
+        while abs(pendingZoom) >= Self.zoomStep {
+            let growing = pendingZoom > 0
+            pendingZoom -= growing ? Self.zoomStep : -Self.zoomStep
+            guard press(growing ? kVK_ANSI_Equal : kVK_ANSI_Minus, flags: .maskCommand) else { return "Couldn’t send the zoom command." }
+        }
+        return nil
+    }
+
+    /// Best effort: apps that rotate on Command-R and Command-L (Preview, Photos) turn a step of about 30 degrees at a time.
+    func rotate(by radians: Double) -> String? {
+        guard isTrusted else { return "Accessibility access is required to rotate." }
+        pendingRotation += radians
+        while abs(pendingRotation) >= Self.rotateStep {
+            let counterClockwise = pendingRotation > 0
+            pendingRotation -= counterClockwise ? Self.rotateStep : -Self.rotateStep
+            guard press(counterClockwise ? kVK_ANSI_L : kVK_ANSI_R, flags: .maskCommand) else { return "Couldn’t send the rotate command." }
+        }
+        return nil
+    }
+
+    func dismiss() -> String? {
+        press(kVK_Escape, flags: []) ? nil : "Accessibility access is required to dismiss."
+    }
+
+    func switchSpace(_ direction: SpaceDirection) -> String? {
+        let key = direction == .left ? kVK_LeftArrow : kVK_RightArrow
+        return press(key, flags: [.maskControl, .maskSecondaryFn]) ? nil : "Accessibility access is required to switch Spaces."
+    }
+
+    private func frame(of window: AXUIElement) -> CGRect? {
+        guard let position = attribute(window, kAXPositionAttribute as CFString), CFGetTypeID(position) == AXValueGetTypeID(),
+              let size = attribute(window, kAXSizeAttribute as CFString), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero
+        var extent = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
+        return CGRect(origin: origin, size: extent)
+    }
+
+    /// Sends the grabbed window, or else the selected one, to the same relative spot on another display, shrunk if it would not fit.
+    func moveWindow(toDisplay id: DisplayID) -> String? {
+        guard isTrusted else { return "Accessibility access is required to move a window to another display." }
+        guard let target = window ?? selectedWindow, let current = frame(of: target) else { return "There is no window to send to another display." }
+        let desktop = Desktop()
+        guard let destination = desktop.bounds(of: id) else { return "That display is no longer connected." }
+        let middle = CGPoint(x: current.midX, y: current.midY)
+        let source = desktop.displays.first { $0.contains(middle) } ?? destination
+        var size = CGSize(width: min(current.width, destination.width), height: min(current.height, destination.height))
+        var origin = CGPoint(
+            x: destination.minX + (current.minX - source.minX) * destination.width / max(source.width, 1),
+            y: destination.minY + (current.minY - source.minY) * destination.height / max(source.height, 1))
+        origin.x = min(max(origin.x, destination.minX), destination.maxX - size.width)
+        origin.y = min(max(origin.y, destination.minY), destination.maxY - size.height)
+        if size != current.size, let value = AXValueCreate(.cgSize, &size) {
+            _ = AXUIElementSetAttributeValue(target, kAXSizeAttribute as CFString, value)
+        }
+        guard let value = AXValueCreate(.cgPoint, &origin),
+              AXUIElementSetAttributeValue(target, kAXPositionAttribute as CFString, value) == .success else {
+            return "The app refused the window move."
+        }
+        windowOrigin = origin
+        _ = AXUIElementPerformAction(target, kAXRaiseAction as CFString)
+        return nil
+    }
+
+    /// Presses the grabbed (or else selected) window's own close button, so the app can still ask about unsaved work.
+    func closeGrabbedWindow() -> String? {
+        guard isTrusted else { return "Accessibility access is required to close a window." }
+        let target = window ?? selectedWindow
+        window = nil
+        clearSelection()
+        guard let target else { return "There is no window to close." }
+        guard let button = attribute(target, kAXCloseButtonAttribute as CFString), CFGetTypeID(button) == AXUIElementGetTypeID(),
+              AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success else {
+            return "This window has no close button the system can press."
+        }
+        return nil
+    }
+
+    func windowPreview(at point: CGPoint) -> WindowPreview? {
+        guard isTrusted, let target = windowAt(point), let frame = frame(of: target) else { return nil }
+        var pid: pid_t = 0
+        _ = AXUIElementGetPid(target, &pid)
+        let listing = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let number = listing.first { info in
+            guard (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                  let dictionary = info[kCGWindowBounds as String] as? [String: Any],
+                  let bounds = CGRect(dictionaryRepresentation: dictionary as CFDictionary) else { return false }
+            return abs(bounds.minX - frame.minX) < 2 && abs(bounds.minY - frame.minY) < 2
+                && abs(bounds.width - frame.width) < 2 && abs(bounds.height - frame.height) < 2
+        }.flatMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value }
+        let desktop = Desktop()
+        let middle = CGPoint(x: frame.midX, y: frame.midY)
+        let display = zip(desktop.ids, desktop.displays).first { $0.1.contains(middle) }?.0 ?? desktop.ids.first ?? 0
+        return WindowPreview(
+            windowID: number,
+            title: attribute(target, kAXTitleAttribute as CFString) as? String ?? "",
+            appName: NSRunningApplication(processIdentifier: pid)?.localizedName ?? "",
+            frame: frame,
+            displayID: display)
+    }
 }
