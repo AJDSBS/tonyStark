@@ -26,6 +26,8 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     private static let log = Logger(subsystem: "tech.studyd.tonystark", category: "tracker")
+    private static let gpuProbe = GPUProbeMarker(url: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("TonyStark/gpu-probe"))
     private let queue = DispatchQueue(label: "tonystark.camera", qos: .userInitiated)
     private let inferenceQueue = DispatchQueue(label: "tonystark.inference", qos: .userInteractive)
     private let session = AVCaptureSession()
@@ -102,7 +104,7 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             }
             let tracker = try MediaPipeTracker(libraryPath: framework.appendingPathComponent("libmediapipe.dylib").path,
                                               modelPath: resources.appendingPathComponent("hand_landmarker.task").path,
-                                              delegate: .fromEnvironment())
+                                              delegate: .fromEnvironment(), gpuProbe: Self.gpuProbe)
             handTracker = tracker
             trackerDelegate = tracker.delegate
             Self.log.info("hand tracker running on \(tracker.delegate.summary, privacy: .public)")

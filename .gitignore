@@ -3,3 +3,4 @@ macos/.build/
 macos/build/
 macos/vendor/mediapipe/*.dylib
 macos/vendor/mediapipe/*.task
+macos/vendor/fixtures/

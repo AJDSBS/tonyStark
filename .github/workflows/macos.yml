@@ -16,6 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test
+      - name: Simulation scorecard
+        run: |
+          swift build -c release --product tonystark-bench
+          .build/release/tonystark-bench --seeds 6 --out bench-results --quiet \
+            --thresholds Benchmarks/thresholds.json --baseline Benchmarks/baseline-phase0.json
+      - name: Show scorecard
+        if: always()
+        run: '[ -f bench-results/scorecard.md ] && cat bench-results/scorecard.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scorecard
+          path: macos/bench-results/
+          if-no-files-found: ignore
 
   macos:
     name: macOS app
@@ -26,5 +40,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
-      - run: swift test
+      - run: python3 scripts/fetch-tracker.py
+      - run: bash scripts/fetch-fixtures.sh
+      - name: Tests, including the real tracker on photographs and decoded video
+        env:
+          TONYSTARK_POINTING_IMAGE: ${{ github.workspace }}/macos/vendor/fixtures/pointing_up.jpg
+          TONYSTARK_TWO_HAND_IMAGE: ${{ github.workspace }}/macos/vendor/fixtures/right_hands.jpg
+        run: swift test
+      - name: Which delegate does the hand tracker use on this runner?
+        # Alone, so a GPU runtime that aborts cannot fail the other tests. The answer goes to the run summary.
+        continue-on-error: true
+        env:
+          TONYSTARK_REPORT_DELEGATE: "1"
+        run: swift test --filter TrackerTests/testReportWhichDelegateTheAutomaticChoiceUses
       - run: bash scripts/build-app.sh

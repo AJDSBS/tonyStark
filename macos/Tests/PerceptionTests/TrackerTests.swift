@@ -15,7 +15,7 @@ final class TrackerTests: XCTestCase {
             throw XCTSkip("Run python3 scripts/fetch-tracker.py to exercise the native runtime")
         }
         return try MediaPipeTracker(libraryPath: assets.appendingPathComponent("libmediapipe.dylib").path,
-                                    modelPath: assets.appendingPathComponent("hand_landmarker.task").path)
+                                    modelPath: assets.appendingPathComponent("hand_landmarker.task").path, delegate: .cpu)
     }
     func testNativeRuntimeLoadsAndBlankFramesDoNotInventHands() throws {
         let detector = try tracker()
@@ -50,6 +50,33 @@ final class TrackerTests: XCTestCase {
         XCTAssertEqual(wrists.count, 2)
         guard wrists.count == 2 else { return }
         XCTAssertGreaterThan(wrists[0].distance(to: wrists[1]), 0.1)
+    }
+
+    /// Which delegate the app's default (automatic) choice ends up on. Run on its own by CI, because a GPU runtime that
+    /// aborts would take the whole test process down. Writes the answer to the GitHub step summary when there is one.
+    func testReportWhichDelegateTheAutomaticChoiceUses() throws {
+        guard ProcessInfo.processInfo.environment["TONYSTARK_REPORT_DELEGATE"] == "1" else {
+            throw XCTSkip("Set TONYSTARK_REPORT_DELEGATE=1 to try the GPU delegate")
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let assets = root.appendingPathComponent("vendor/mediapipe")
+        guard FileManager.default.fileExists(atPath: assets.appendingPathComponent("libmediapipe.dylib").path) else {
+            throw XCTSkip("Run python3 scripts/fetch-tracker.py to exercise the native runtime")
+        }
+        let marker = GPUProbeMarker(url: FileManager.default.temporaryDirectory.appendingPathComponent("gpu-probe-\(UUID().uuidString)"))
+        let detector = try MediaPipeTracker(libraryPath: assets.appendingPathComponent("libmediapipe.dylib").path,
+                                            modelPath: assets.appendingPathComponent("hand_landmarker.task").path,
+                                            delegate: .automatic, gpuProbe: marker)
+        let line = "Hand tracker delegate on this machine: \(detector.delegate.summary)"
+        print("TRACKER_DELEGATE: \(line)")
+        if let summary = ProcessInfo.processInfo.environment["GITHUB_STEP_SUMMARY"] {
+            let handle = FileHandle(forWritingAtPath: summary) ?? { FileManager.default.createFile(atPath: summary, contents: nil); return FileHandle(forWritingAtPath: summary)! }()
+            handle.seekToEndOfFile(); handle.write(Data("\n\(line)\n".utf8)); handle.closeFile()
+        }
+        let pixels = [UInt8](repeating: 0, count: 64 * 64 * 4)
+        try pixels.withUnsafeBufferPointer { buffer in
+            XCTAssertTrue(try detector.detect(bgra: buffer.baseAddress!, width: 64, height: 64, stride: 256, time: 5).isEmpty)
+        }
     }
 
     private func detectImage(at path: String) throws -> [TrackedHand] {

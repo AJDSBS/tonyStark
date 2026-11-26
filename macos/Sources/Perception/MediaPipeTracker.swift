@@ -11,8 +11,10 @@ public final class MediaPipeTracker: HandTracker {
     public let delegate: DelegateOutcome
 
     /// With `.automatic` the GPU is tried first and a failed creation or first detection falls back to the CPU.
-    public init(libraryPath: String, modelPath: String, delegate preference: DelegatePreference = .automatic) throws {
-        let created = try DelegateSelection.create(preference) { delegate -> OpaquePointer in
+    /// `gpuProbe` remembers a GPU attempt that crashed or failed so later launches go straight to the CPU.
+    public init(libraryPath: String, modelPath: String, delegate preference: DelegatePreference = .automatic,
+                gpuProbe: GPUProbeMarker? = nil) throws {
+        let created = try DelegateSelection.create(preference, marker: gpuProbe) { delegate -> OpaquePointer in
             var error = [CChar](repeating: 0, count: 2048)
             guard let handle = ts_hand_create(libraryPath, modelPath, delegate == .gpu ? Int32(TS_DELEGATE_GPU) : Int32(TS_DELEGATE_CPU), &error, error.count) else {
                 throw NSError(domain: "HandTracking", code: 1, userInfo: [NSLocalizedDescriptionKey: String(cString: error)])

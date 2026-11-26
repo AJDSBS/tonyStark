@@ -76,18 +76,34 @@ Mission Control is a system-wide macOS action. The gesture opens it, but does no
 ```
 Sources/
   Diagnostics/  FrameTiming, LatencyMonitor, TimingLog
-  Perception/   Camera (AVFoundation), MediaPipeTracker, HandFrame, LandmarkRecording
-  Gestures/     pose classification, gesture state machines, calibration, routing
-  Intent/       Command, IntentEngine, Replay
+  Perception/   Camera (AVFoundation), MediaPipeTracker, LatestFrameWorker, CaptureQuality, VideoFrameSource, HandFrame, LandmarkRecording
+  Gestures/     pose classification, gesture state machines, calibration, routing, cursor smoothing
+  Intent/       Command, IntentEngine, CursorTrack, Replay
+  Simulation/   synthetic hands, sensor noise, metrics and the scorecard
+  BenchTool/    tonystark-bench command line tool
   Settings/     SavedCalibration, CalibrationStore
   Actions/      Desktop, DesktopControl (Accessibility, CGEvent), DesktopActions
-  HUD/          TargetOverlay, CameraPreview, HUDPresenter, TimingOverlay
+  HUD/          TargetOverlay, CameraPreview, HUDPresenter, TimingOverlay, DisplayLoop
   ReplayTool/   tonystark-replay command line tool
   TonyStark/    app: composition root, setup window, calibration flow, debug menu
   CMediaPipe/   C bridge to the MediaPipe runtime
 ```
 
 Data flows one way: **Perception** produces a `HandFrame` per camera frame; **Intent** runs it through **Gestures** (pose classification, state machines, routing to a calibrated display) and emits `Command` values; an **Actions** executor performs them while **HUD** shows feedback. Modules meet at protocols: `HandTracker` and `HandFrameSource` in Perception, `CommandExecutor`, `IntentPresenter`, `IntentContext` and `DisplayLayout` in Intent, and `KeyValueStore` in Settings. Diagnostics, Perception, Gestures, Intent and Settings import only Foundation, so they build and test on Linux; Actions, HUD and the app are macOS only, and `Package.swift` adds them only when it runs on a Mac.
+
+## Cursor smoothness and performance
+
+The aimed cursor is smoothed by a speed-adaptive low-pass (a One Euro filter that is firm on a still hand and loose on a moving one), a gentle pointer-acceleration curve that steadies slow, precise movement, and a short look-ahead that carries the pointer along the hand's direction of travel to cover the camera-to-screen delay. The look-ahead is capped in time and distance, switches off for a still or braking hand, and never applies while a window is dragged. The ring and the pointer are drawn from the engine's latest sample on every screen refresh (up to 120 Hz on ProMotion displays), not only when a camera frame arrives. If no frame has arrived for 0.3 seconds, the pointer is no longer moved, so it never fights your mouse. The Phase 0 cursor remains available to the engine as `CursorSmoothing.legacy`, which is the baseline for the benchmark.
+
+Hand tracking runs on its own queue and only ever works on the newest camera frame. A frame that arrives while the tracker is busy replaces the one waiting, so a slow frame costs one dropped frame instead of a growing delay. The result is likewise handed to the main thread as the newest only.
+
+- **GPU.** The tracker asks MediaPipe for its GPU delegate first and falls back to the CPU if creation or a first test frame fails, and the status line says which one is running. Because a GPU runtime can fail by aborting the process, the attempt is recorded in `~/Library/Application Support/TonyStark/gpu-probe` before it starts; a launch that finds an unfinished or failed attempt goes straight to the CPU. Set `TONYSTARK_TRACKER_DELEGATE` to `cpu` or `gpu` to force one (`gpu` retries on purpose and ignores the record), or delete that file to let the app try again.
+- **720p.** Capture is 640 × 480 by default. `defaults write tech.studyd.tonystark captureResolution hd720` asks for 1280 × 720 where the camera has it; recalibrate after switching, because the field of view differs. The setup preview is always downscaled to 480 pixels wide.
+- **Heat and battery.** The app watches the Mac's thermal state and Low Power Mode. As the Mac heats it first lowers the frame rate, then returns to 640 × 480 at a lower frame rate; Low Power Mode starts at the reduced profile. It steps down at once and climbs back one step at a time after 20 seconds of better conditions, and the status line says when it changes.
+
+## Simulation scorecard
+
+`tonystark-bench` measures the cursor against synthetic hands on any host. See [Benchmarks/README.md](Benchmarks/README.md) for what is simulated, the metrics, and the limits of simulation.
 
 ## Debug tools
 
@@ -105,7 +121,7 @@ swift test
 bash scripts/build-app.sh
 ```
 
-Tests are grouped by module: `GesturesTests`, `IntentTests` (including replay of synthetic recordings), `PerceptionTests` (recording format and native bridge), `DiagnosticsTests` and `SettingsTests`. The portable modules also pass on Linux with `swift test`. Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, and display/camera route selection. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to local paths for MediaPipe's public `pointing_up.jpg` and `right_hands.jpg` fixtures before running `swift test`.
+Tests are grouped by module: `GesturesTests`, `IntentTests` (including replay of synthetic recordings), `SimulationTests` (the hand generator, metrics, and the scorecard gate), `PerceptionTests` (recording format, native bridge, frame worker, delegate choice, capture quality), `DiagnosticsTests` and `SettingsTests`. On a Mac, after `python3 scripts/fetch-tracker.py` and `bash scripts/fetch-fixtures.sh`, `IntentTests` also decodes a video of real photographs through `VideoFrameSource`, runs the real tracker on it, and checks the commands the engine issues; those tests skip without the downloads (see `Tests/FIXTURES.md`). The portable modules also pass on Linux with `swift test`. Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, and display/camera route selection. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to the paths of `pointing_up.jpg` and `right_hands.jpg` in `vendor/fixtures` before running `swift test`.
 
 Hardware acceptance checks after granting permissions:
 

@@ -130,6 +130,42 @@ final class DelegateSelectionTests: XCTestCase {
         XCTAssertThrowsError(try DelegateSelection.create(.gpu) { _ in throw Unsupported() })
     }
 
+    private func marker() -> GPUProbeMarker {
+        GPUProbeMarker(url: FileManager.default.temporaryDirectory.appendingPathComponent("gpu-probe-\(UUID().uuidString)/probe"))
+    }
+
+    func testTheMarkerRecordsASuccessfulGPUAttempt() throws {
+        let marker = marker()
+        let (_, outcome) = try DelegateSelection.create(.automatic, marker: marker) { delegate -> TrackerDelegate in
+            XCTAssertEqual(marker.state, .attempting, "written before the risky call, so a crash leaves it behind")
+            return delegate
+        }
+        XCTAssertEqual(outcome.active, .gpu); XCTAssertEqual(marker.state, .ok)
+    }
+
+    func testAnUnfinishedAttemptSendsTheNextLaunchStraightToTheCPU() throws {
+        let marker = marker()
+        marker.record(.attempting)
+        var attempts: [TrackerDelegate] = []
+        let (_, outcome) = try DelegateSelection.create(.automatic, marker: marker) { attempts.append($0); return $0 }
+        XCTAssertEqual(attempts, [.cpu])
+        XCTAssertEqual(outcome.fallbackReason, "the GPU delegate did not finish starting on an earlier launch")
+    }
+
+    func testAFailedAttemptIsRememberedAndExplicitGPUStillRetries() throws {
+        let marker = marker()
+        _ = try DelegateSelection.create(.automatic, marker: marker) { delegate -> TrackerDelegate in
+            if delegate == .gpu { throw Unsupported() }
+            return delegate
+        }
+        XCTAssertEqual(marker.state, .failed)
+        var attempts: [TrackerDelegate] = []
+        _ = try DelegateSelection.create(.automatic, marker: marker) { attempts.append($0); return $0 }
+        XCTAssertEqual(attempts, [.cpu])
+        _ = try DelegateSelection.create(.gpu, marker: marker) { attempts.append($0); return $0 }
+        XCTAssertEqual(attempts, [.cpu, .gpu])
+    }
+
     func testTheEnvironmentOverridesThePreference() {
         XCTAssertEqual(DelegatePreference.fromEnvironment([:]), .automatic)
         XCTAssertEqual(DelegatePreference.fromEnvironment(["TONYSTARK_TRACKER_DELEGATE": "CPU"]), .cpu)
