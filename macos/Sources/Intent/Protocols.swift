@@ -45,10 +45,13 @@ public protocol IntentContext: AnyObject {
     var routes: [Route] { get }
     /// The wedges the radial menu shows: the built-in ones, then whatever plugins registered.
     var radialMenuItems: [RadialMenuItem] { get }
+    /// What the help panel lists: one line per gesture, voice command and plugin the person can use right now.
+    var helpLines: [String] { get }
 }
 
 extension IntentContext {
     public var radialMenuItems: [RadialMenuItem] { RadialMenuItem.defaults }
+    public var helpLines: [String] { GestureGrammar.cheatSheet(for: .extended).split(separator: "\n").map(String.init) }
 }
 
 /// What the user sees of the engine's state: status lines and the target ring.

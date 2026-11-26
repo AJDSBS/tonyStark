@@ -27,6 +27,9 @@ public struct RadialMenuItem: Equatable, Codable, Sendable {
         RadialMenuItem(id: "spaceLeft", title: "Previous Space", symbol: "arrow.left.square", action: .builtin("switchSpace.left")),
         RadialMenuItem(id: "dismiss", title: "Dismiss", symbol: "xmark.circle", action: .builtin("dismiss"))
     ]
+
+    /// Shows the gesture and voice cheat sheet. It is not part of `defaults`; the app adds it after them, before the plugins' items.
+    public static let help = RadialMenuItem(id: "help", title: "Help", symbol: "questionmark.circle", action: .builtin("help"))
 }
 
 /// The window being held in mid-air. The HUD draws it as a hologram that follows the hand.
@@ -64,6 +67,13 @@ public enum HologramEvent: Equatable, Sendable {
     case transformEnded
     case dismissed
     case spaceSwiped(SpaceDirection)
+    /// A question is waiting for a gesture (the confirm step of a risky spoken command). `prompt` says how to answer.
+    case confirmationAsked(prompt: String)
+    /// The question was answered by a gesture (`true` confirms) or went away some other way (nil: a key, a timeout, a new request).
+    case confirmationEnded(confirmed: Bool?)
+    /// The gesture and voice cheat sheet, one line each; shown until `helpHidden` or a timeout.
+    case helpShown([String])
+    case helpHidden
 }
 
 extension IntentPresenter {

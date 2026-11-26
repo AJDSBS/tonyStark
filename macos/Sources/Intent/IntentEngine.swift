@@ -71,8 +71,18 @@ public final class IntentEngine {
     /// When true and smoothing is on, the engine leaves moving the pointer to a display-rate renderer that
     /// reads `cursor(at:)`, so camera frames and screen refreshes do not both move it.
     public var rendersCursorExternally = false
+    /// Aims by something other than a route's four-point mapping, such as the spatial pointer. Routes stay as the fallback.
+    public weak var aimResolver: AimResolver?
+    /// Called for every click gesture the engine recognizes, live or in preview, with the screen point it is at.
+    public var onClick: ((CGPoint) -> Void)?
+    var confirm = ConfirmGesture()
+    var confirmHandler: ((ConfirmAnswer, Double) -> Void)?
+    var confirmDeadline = 0.0
+    var lastPose: Pose?
     private var cursorHold = CursorHold()
     var activeRoute: Route?
+    /// The active route was made from the spatial pointer's answer, not chosen from a saved calibration.
+    var spatialActive = false
     var selector = RouteSelector()
     var observations: [String: (time: Double, hand: HandSample)] = [:]
     var lastPoint: CGPoint?
@@ -91,6 +101,9 @@ public final class IntentEngine {
     }
 
     var live: Bool { context.isLive }
+
+    /// The wedges the radial menu shows now, for help text and tests.
+    public var radialMenuItems: [RadialMenuItem] { context.radialMenuItems }
 
     // MARK: Frames
 
@@ -128,9 +141,19 @@ public final class IntentEngine {
             let choice = samples.indices.first { samples[$0]?.pose == .point } ?? samples.indices.first { samples[$0] != nil }
             single = choice.flatMap { samples[$0] }; singleFeatures = choice.flatMap { features[$0] }
         }
-        let sample = stabilizer.update(single, at: frame.time)
+        let stabilized = stabilizer.update(single, at: frame.time)
         stabilizers[cameraID] = stabilizer
         adapt(singleFeatures, pose: single?.pose, at: frame.time)
+        if cameraID == (context.selectedCameraID ?? cameraID) {
+            lastPose = samples.count == 1 ? stabilized?.pose : nil
+            if confirmation(pose: lastPose, at: frame.time) { return }
+        }
+        var sample = stabilized
+        var spatial: ResolvedAim?
+        if let resolver = aimResolver, resolver.cameraID == cameraID {
+            let index: Int? = sample?.pose != .point ? nil : frame.hands.count == 1 ? 0 : frame.hands.indices.first { samples[$0]?.pose == .point }
+            spatial = resolver.resolve(frame: frame, handIndex: index)
+        }
         let clapHands = frame.hands.enumerated().compactMap { index, hand in
             ClapHand(image: hand.image, pose: samples[index]?.pose, aspectRatio: frame.aspectRatio)
         }
@@ -150,7 +173,15 @@ public final class IntentEngine {
         }
         if let sample { observations[cameraID] = (frame.time, sample) }
         else { observations.removeValue(forKey: cameraID) }
-        if !machine.dragging, !machine.scrolling, sample?.pose == .point {
+        if let spatial, sample?.pose == .point, !machine.dragging, !machine.scrolling {
+            if !spatialActive || activeRoute?.displayID != spatial.displayID {
+                if activeRoute != nil { resetCursorFilters(); cursorHold.reset() }
+                activeRoute = Route(cameraID: cameraID, displayID: spatial.displayID, mapping: Self.identity)
+                spatialActive = true
+                selector.reset()
+            }
+        } else if !machine.dragging, !machine.scrolling, sample?.pose == .point, !(spatialActive && activeRoute != nil && aimResolver != nil) {
+            spatialActive = false
             let calibrations = context.routes
             let onlyDisplay = layout.ids.count == 1 && calibrations.count == 1
             let matches = calibrations.filter { route in
@@ -173,11 +204,16 @@ public final class IntentEngine {
                 return
             }
         }
+        if spatialActive, activeRoute != nil, aimResolver != nil, spatial == nil, sample?.pose == .point {
+            presenter.setGesture("POINT · \(live ? "LIVE" : "PREVIEW") · AIMING OFF SCREEN")
+            return
+        }
         guard let route = activeRoute, route.cameraID == cameraID else {
             if activeRoute == nil { presenter.setGesture("DISARMED · \(sample?.pose.rawValue.uppercased() ?? "NO HAND") · \(live ? "LIVE" : "PREVIEW")") }
             return
         }
         cursorHold.observePose(sample?.pose, at: frame.time)
+        if let spatial, let held = sample, held.pose == .point { sample = HandSample(pose: .point, aim: spatial.position, anchor: held.anchor) }
         if case .smooth = smoothing, let sample, sample.pose == .point, let mapped = route.mapping.map(sample.aim),
            let bounds = layout.bounds(of: route.displayID) {
             // Watched from the first pointing frame, not from arming, so a shake is known by the time the cursor moves.
@@ -212,6 +248,10 @@ public final class IntentEngine {
         return cursorTrack.position(at: time, maxAge: 0.3).map(layout.clamp)
     }
 
+    /// Passes the aim through unchanged, for positions that are already fractions of a display.
+    static let identity = Calibration(camera: [Point(0, 0), Point(1, 0), Point(1, 1), Point(0, 1)],
+                                      desktop: [Point(0, 0), Point(1, 0), Point(1, 1), Point(0, 1)])!
+
     private func resetCursorFilters() {
         legacyFilter.reset(); smoother.reset(); cursorTrack.clear(); dwell.reset()
     }
@@ -239,7 +279,8 @@ public final class IntentEngine {
     /// The smoothing settings now in force, tuned to this route's gain and to any tremor.
     private func smoothingConfig(for route: Route) -> CursorSmoothingConfig {
         guard case .smooth(let base) = smoothing else { return CursorSmoothingConfig.standard }
-        let gain = routeGains[route.id] ?? { let g = route.mapping.gain(around: Point(0.5, 0.5)); routeGains[route.id] = g; return g }()
+        let gainKey = spatialActive ? route.id + "|spatial" : route.id
+        let gain = routeGains[gainKey] ?? { let g = route.mapping.gain(around: Point(0.5, 0.5)); routeGains[gainKey] = g; return g }()
         var level = 0.0
         switch profile.accessibility.stabilization {
         case .off: break
@@ -457,6 +498,7 @@ public final class IntentEngine {
                 }
                 let isLive = live
                 let selectsWindow = action == .selectWindow
+                onClick?(target)
                 if isLive { presenter.hideTarget() }
                 if isLive, case .failed(let message) = executor.perform(.click(at: target, selectWindow: selectsWindow)) {
                     presenter.setStatus(message)

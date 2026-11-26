@@ -9,7 +9,7 @@ var targets: [Target] = [
     .target(name: "Perception", dependencies: ["Diagnostics", "CMediaPipe"]),
     .target(name: "Gestures", dependencies: ["Perception"]),
     .target(name: "Intent", dependencies: ["Diagnostics", "Gestures", "Perception"]),
-    .target(name: "Settings", dependencies: ["Gestures", "Intent"]),
+    .target(name: "Settings", dependencies: ["Gestures", "Intent", "Spatial"]),
     .target(name: "Onboarding", dependencies: ["Gestures", "Perception"]),
     .target(name: "Simulation", dependencies: ["Gestures", "Intent", "Onboarding", "Perception"]),
     .target(name: "Spatial", dependencies: ["Gestures", "Perception"]),
@@ -18,6 +18,7 @@ var targets: [Target] = [
     .target(name: "Plugins", dependencies: ["Gestures", "Intent"]),
     .target(name: "StarkSimulation", dependencies: ["Gestures", "Intent", "Perception", "Simulation", "Spatial"]),
     .target(name: "HologramSimulation", dependencies: ["Gestures", "Hologram", "Intent", "Perception", "Plugins", "Simulation", "Spatial"]),
+    .target(name: "AppCore", dependencies: ["Diagnostics", "Gestures", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Voice"]),
     .target(name: "Updates"),
     .target(name: "Voice", dependencies: ["Diagnostics", "Intent", "Perception"], exclude: ["README.md", "LICENSING.md"]),
     .target(name: "VoiceSimulation", dependencies: ["Intent", "Perception", "Simulation", "Voice"]),
@@ -34,7 +35,7 @@ var targets: [Target] = [
     .testTarget(name: "StarkTests", dependencies: ["StarkSimulation", "Hologram", "Simulation", "Intent", "Gestures", "Perception"]),
     .testTarget(name: "HologramTests", dependencies: ["Hologram", "HologramSimulation", "Intent", "Spatial", "Perception"]),
     .testTarget(name: "PluginsTests", dependencies: ["Plugins", "HologramSimulation", "Intent", "Gestures"]),
-    .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"]),
+    .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception", "Spatial"]),
     .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
     .testTarget(name: "VoiceTests", dependencies: ["Voice", "VoiceSimulation", "Intent", "Perception"])
 ]

@@ -40,12 +40,16 @@ public struct HologramState {
     private var card: WindowPreviewCard?
     private var readout: Readout?
     private var toast: (text: String, start: Double)?
+    private var prompt: (text: String, start: Double)?
+    private var help: (lines: [String], start: Double)?
     private var pulses: [Pulse] = []
     private var lastPoint: CGPoint?
 
     public static let openDuration = 0.18
     public static let closeDuration = 0.15
     public static let toastDuration = 1.1
+    public static let promptDuration = 12.0
+    public static let helpDuration = 15.0
     public static let pulseDuration = 0.5
     public static let highlightTimeConstant = 0.07
 
@@ -94,7 +98,17 @@ public struct HologramState {
         case .transformEnded:
             readout?.endedAt = time
         case .dismissed:
+            help = nil
             pulses.append(Pulse(kind: .dismiss, center: lastPoint ?? mainRect.center, start: time))
+        case .confirmationAsked(let text):
+            prompt = (text, time)
+        case .confirmationEnded(let confirmed):
+            prompt = nil
+            if let confirmed { toast = (confirmed ? "CONFIRMED" : "CANCELLED", time) }
+        case .helpShown(let lines):
+            help = (lines, time)
+        case .helpHidden:
+            help = nil
         case .spaceSwiped(let direction):
             pulses.append(Pulse(kind: .space(direction), center: mainRect.center, start: time))
         }
@@ -112,6 +126,8 @@ public struct HologramState {
         addCard(to: &scene, at: time)
         addReadout(to: &scene, at: time)
         addToast(to: &scene, at: time)
+        addPrompt(to: &scene, at: time)
+        addHelp(to: &scene, at: time)
         addPulses(to: &scene, at: time)
         if effects >= .noTrails { scene.polylines.removeAll { $0.isTrail } }
         if effects >= .noGlow || reduceTransparency { scene.glows.removeAll() }
@@ -135,6 +151,8 @@ public struct HologramState {
         if card?.isFinished == true { card = nil }
         if let finished = readout?.endedAt, time - finished >= 0.3 { readout = nil }
         if let shown = toast, time - shown.start >= Self.toastDuration { toast = nil }
+        if let asked = prompt, time - asked.start >= Self.promptDuration { prompt = nil }
+        if let shown = help, time - shown.start >= Self.helpDuration { help = nil }
         pulses.removeAll { time - $0.start >= Self.pulseDuration }
     }
 
@@ -269,6 +287,47 @@ public struct HologramState {
         let underline = Double(position.y) + sizer.points(design.toastText) * 0.9
         scene.polylines.append(HologramPolyline(points: [CGPoint(x: Double(position.x) - half, y: underline), CGPoint(x: Double(position.x) + half, y: underline)],
                                                 lineWidth: sizer.strokePoints(design.lineWidth), color: HologramColor.cyan.fading(0.6 * visibility), closed: false))
+    }
+
+    /// The question that waits for a palm or a fist: amber, steady, and pulsing gently so it is not mistaken for a status line.
+    private func addPrompt(to scene: inout HologramScene, at time: Double) {
+        guard let prompt else { return }
+        let t = time - prompt.start
+        let visibility = smoothstep(t / 0.2) * (1 - smoothstep((t - (Self.promptDuration - 0.4)) / 0.4))
+        guard visibility > 0 else { return }
+        let pulse = reduceMotion ? 1 : 0.8 + 0.2 * sin(t * 4)
+        let rect = mainRect
+        let position = CGPoint(x: rect.midX, y: rect.minY + sizer.points(design.toastOffset) * 2.1)
+        let font = sizer.fontPoints(design.toastText)
+        scene.texts.append(HologramText(string: prompt.text, position: position, anchor: .center, fontPoints: font, color: HologramColor.amber.fading(visibility * pulse)))
+        let half = font * Double(prompt.text.count) * 0.36
+        let underline = Double(position.y) + font * 0.9
+        scene.polylines.append(HologramPolyline(points: [CGPoint(x: Double(position.x) - half, y: underline), CGPoint(x: Double(position.x) + half, y: underline)],
+                                                lineWidth: sizer.strokePoints(design.lineWidth) * 1.4, color: HologramColor.amber.fading(0.7 * visibility), closed: false))
+        scene.glows.append(HologramGlow(center: position, radius: half * 0.9, color: HologramColor.amber.fading(0.1 * visibility * pulse)))
+    }
+
+    /// The cheat sheet: a panel in the middle of the main display with one line per gesture, voice command and plugin.
+    private func addHelp(to scene: inout HologramScene, at time: Double) {
+        guard let help else { return }
+        let t = time - help.start
+        let visibility = smoothstep(t / 0.2) * (1 - smoothstep((t - (Self.helpDuration - 0.5)) / 0.5))
+        guard visibility > 0 else { return }
+        let rect = mainRect
+        let font = sizer.fontPoints(design.panelValueText), line = font * 1.55
+        let width = min(Double(rect.width) * 0.8, sizer.points(design.panelWidth) * 3.6), padding = sizer.points(design.panelPadding) * 2
+        let height = line * Double(help.lines.count + 1) + padding * 2
+        let top = Double(rect.midY) - height / 2, left = Double(rect.midX) - width / 2
+        scene.quads.append(HologramQuad(style: .panel, center: CGPoint(x: rect.midX, y: rect.midY), size: CGSize(width: width, height: height), rotation: 0, tiltX: 0, tiltY: 0,
+                                        windowID: nil, fill: HologramColor.cyan.fading((reduceTransparency ? 0.4 : 0.09) * visibility),
+                                        edge: HologramColor.cyan.fading(0.6 * visibility), edgeWidth: sizer.strokePoints(design.edgeWidth)))
+        scene.glows.append(HologramGlow(center: CGPoint(x: rect.midX, y: rect.midY), radius: max(width, height) * 0.55, color: HologramColor.cyan.fading(0.1 * visibility)))
+        scene.texts.append(HologramText(string: "TONY STARK · WHAT YOU CAN DO", position: CGPoint(x: left + padding, y: top + padding + line / 2), anchor: .leading,
+                                        fontPoints: font, color: HologramColor.amber.fading(visibility)))
+        for (index, text) in help.lines.enumerated() {
+            scene.texts.append(HologramText(string: text, position: CGPoint(x: left + padding, y: top + padding + line * Double(index + 1) + line / 2), anchor: .leading,
+                                            fontPoints: font * 0.8, color: HologramColor.ice.fading(0.9 * visibility)))
+        }
     }
 
     private func addPulses(to scene: inout HologramScene, at time: Double) {

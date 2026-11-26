@@ -116,6 +116,11 @@ extension IntentEngine {
     }
 
     private func runMenuItem(_ item: RadialMenuItem) {
+        if item.action == .builtin("help") {
+            emit(.helpShown(context.helpLines))
+            presenter.setStatus("Gesture and voice help is on screen. Push your palm to close it.")
+            return
+        }
         let command: Command?
         switch item.action {
         case .plugin(let id): command = .plugin(id: id, argument: nil)

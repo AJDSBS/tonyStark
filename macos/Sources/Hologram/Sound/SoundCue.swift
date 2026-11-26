@@ -157,6 +157,14 @@ public struct SoundDesign {
             return [SoundRequest(.sweep, pan: pan(nil))]
         case .spaceSwiped(let direction):
             return [SoundRequest(.spaceSwipe(direction: direction == .right ? 1 : -1), pan: 0)]
+        case .confirmationAsked:
+            return [SoundRequest(.tick, pan: 0)]
+        case .confirmationEnded(let confirmed):
+            return confirmed == nil ? [] : [SoundRequest(confirmed == true ? .select : .sweep, pan: 0)]
+        case .helpShown:
+            return [SoundRequest(.radialOpen, pan: 0)]
+        case .helpHidden:
+            return []
         }
     }
 }

@@ -114,9 +114,10 @@ public struct CommandGrammar {
         "so", "well", "go", "ahead", "do", "maybe", "actually", "real", "quick", "thanks", "thank", "oh", "yeah", "hi", "yo"
     ]
 
-    public init(appNames: [String] = CommandGrammar.defaultApps) {
+    /// `extraRules` come after the built-in table; the app adds one per plugin phrase.
+    public init(appNames: [String] = CommandGrammar.defaultApps, extraRules: [GrammarRule] = []) {
         self.appNames = appNames
-        rules = Self.table
+        rules = Self.table + extraRules
         compiled = rules.enumerated().flatMap { index, rule in rule.patterns.map { (index, Self.compile($0)) } }
     }
 
