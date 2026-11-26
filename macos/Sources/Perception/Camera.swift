@@ -37,6 +37,8 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private var generation = 0
     private var lastAccepted = 0.0
     private var lastPreview = 0.0
+    private var lastLight: LightStats?
+    private var framesSinceLight = Int.max
     private var deviceID = ""
     private let settings = NSLock()
     private var quality = CaptureQuality(resolution: .vga, maxFPS: 30, level: 0)
@@ -204,7 +206,28 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let width = CVPixelBufferGetWidth(frame.pixels), height = CVPixelBufferGetHeight(frame.pixels)
         delivery.submit(CameraFrame(image: image, tracked: HandFrame(
             source: deviceID, time: frame.captured, aspectRatio: Double(width) / Double(max(1, height)),
-            hands: hands, timing: timing)))
+            hands: hands, timing: timing, light: measureLight(frame.pixels, hands: hands))))
+    }
+
+    /// How the picture is lit, measured on a 64-point grid every fifth frame (the light does not change faster than
+    /// that) and repeated in between, so it costs microseconds.
+    private func measureLight(_ pixels: CVPixelBuffer, hands: [TrackedHand]) -> LightStats? {
+        framesSinceLight += 1
+        guard framesSinceLight >= 5 else { return lastLight }
+        framesSinceLight = 0
+        guard CVPixelBufferGetPixelFormatType(pixels) == kCVPixelFormatType_32BGRA else { return lastLight }
+        CVPixelBufferLockBaseAddress(pixels, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixels) else { return lastLight }
+        let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels), stride = CVPixelBufferGetBytesPerRow(pixels)
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        let points = hands.flatMap { $0.image.values }
+        let roi = points.isEmpty ? nil : (x0: points.map(\.x).min()!, y0: points.map(\.y).min()!, x1: points.map(\.x).max()!, y1: points.map(\.y).max()!)
+        lastLight = LumaAnalyzer.analyze(width: width, height: height, roi: roi) { x, y in
+            let p = bytes + y * stride + x * 4
+            return (0.114 * Double(p[0]) + 0.587 * Double(p[1]) + 0.299 * Double(p[2])) / 255
+        }
+        return lastLight
     }
 
     /// A 480-pixel-wide copy for the setup window, so a 720p capture costs the preview no more than 480p does.

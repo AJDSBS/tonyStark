@@ -55,7 +55,7 @@ public struct CalibrationTarget: Equatable {
 }
 
 /// How to calibrate one display: which targets to show, in what order, and how well the result must agree with
-/// the captures to be trusted. Small screens need four targets; a big screen or a wide one has more room for the
+/// the captures to be trusted. Every screen needs the four corners, and a fifth in the middle to average out noise and show whether the mapping bends; a big screen or a wide one has more room for the
 /// hand's arc to bend the mapping, so it gets more.
 public struct CalibrationPlan {
     public let targets: [CalibrationTarget]
@@ -70,9 +70,7 @@ public struct CalibrationPlan {
         let corners = [target(near, near, "upper left"), target(far, near, "upper right"),
                        target(far, far, "lower right"), target(near, far, "lower left")]
         switch class_ {
-        case .compact, .laptop:
-            return CalibrationPlan(targets: corners, tolerance: 0.12)
-        case .desktop where display.aspect < 2:
+        case .compact, .laptop, .desktop where display.aspect < 2:
             return CalibrationPlan(targets: corners + [target(0.5, 0.5, "center")], tolerance: 0.12)
         case .desktop:
             // Ultrawide: the hand sweeps a long arc, so add the middle of both edges and the center.

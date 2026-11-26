@@ -36,3 +36,42 @@ The cursor is sampled at the display's refresh rate through the same `cursor(at:
 ## What this cannot prove
 
 The noise model and the sensor profiles are assumptions, not fits to recordings of real cameras. They encode what MediaPipe is known to do, but the magnitudes are estimates. The card compares two cursors on the same simulated input; it does not measure how a real hand feels. It guards against regressions and ranks ideas. The way to ground it is to record landmark streams with the app's Debug menu on real hardware and compare their jitter and timing to the simulated ones. Until then, one hands-on session on a Mac decides whether the cursor feels better.
+
+# Universal-UX scorecard
+
+`tonystark-bench --universal` asks a different question: not "is the cursor good for one reference hand" but "does Tony Stark work for people who differ". It builds a fixed population of 32 synthetic people (28 spread across the axes below, plus four who use accessibility options), sets each one up through the real onboarding controller, and then has them aim, click and gesture with the calibration and pose profile that setup produced.
+
+```sh
+swift build -c release --product tonystark-bench
+.build/release/tonystark-bench --universal --seeds 2 --ambient-hours 8 --out bench-results --quiet \
+  --thresholds Benchmarks/universal-thresholds.json
+```
+
+It writes `universal.json` and `universal.md`, including a table by slice of the population, and exits 1 when a metric breaks `universal-thresholds.json`.
+
+## The population
+
+| Axis | Values |
+| --- | --- |
+| Display | 11-inch notebook, 13-inch, 16-inch, 27-inch desktop, ultrawide, 55-inch TV, projector |
+| Hand | scale 0.8 to 1.2, left and right, typical and stiff fingers (cannot fully straighten or curl) |
+| Camera | 25 fps to 60 fps, 15 to 30 ms capture latency |
+| Light | office, dim, very dim (the person turns on a lamp when told), backlit, harsh, flickering |
+| Body | no tremor, mild, strong |
+| Options | one-handed, dwell click, slower gestures, reduced motion |
+| Arm | reach, where they sit, and how their arm arcs, so each person has their own pointing model |
+
+## Metrics
+
+Setup time is counted with and without the two system permission dialogs, whose duration is a property of macOS and the person, not of Tony Stark. Aim error is where the cursor settles against where the person meant, as a share of display width. The ambient run plays hours of ordinary desk behavior (drinking, phone, talking with the hands, applause, typing and more) with each person's profile and counts any command that is not a cursor move; `cursor_wakes_per_hour` counts the milder case where the cursor was armed and moved but nothing was clicked.
+
+## What this cannot prove
+
+- **60 fps on a base M1.** Nothing here measures frame rate on hardware. The per-frame cost of Gestures and Intent is measured (tens of microseconds), which says the app's own code is not the limit, but the tracker and camera pipeline are what decide it.
+- **How MediaPipe behaves in poor light, or on a stiff or unusual hand.** Light, flicker and stiffness are modelled by degrading the same synthetic tracker (more dropped frames, one-finger flicker, more jitter, lower frame rate). The magnitudes are estimates.
+- **Real tremor.** The shake is a 4 to 12 Hz oscillation added to the hand. Real tremors vary in frequency, amplitude and irregularity.
+- **Real people.** Synthetic users follow scripts, find targets without hesitation, react to prompts after a fixed delay, and never misunderstand an instruction. Setup time in particular is a lower bound.
+- **Real permission dialogs.** Their timing is a distribution chosen by the simulation.
+- **Real lighting statistics.** The luma analysis is tested on synthetic images; the camera layer's measurement is covered only by the macOS build.
+- **The onboarding screens.** The controller that decides each step is simulated; the windows that would show it are not part of this change.
+- **Misfires per hour on a real desk.** The rate comes from the scenarios the simulation plays; a behavior nobody thought to script is not counted.

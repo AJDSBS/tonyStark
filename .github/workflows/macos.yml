@@ -21,9 +21,14 @@ jobs:
           swift build -c release --product tonystark-bench
           .build/release/tonystark-bench --seeds 6 --out bench-results --quiet \
             --thresholds Benchmarks/thresholds.json --baseline Benchmarks/baseline-phase0.json
-      - name: Show scorecard
+      - name: Universal-UX scorecard
+        run: |
+          .build/release/tonystark-bench --universal --seeds 2 --ambient-hours 8 --out bench-results --quiet \
+            --thresholds Benchmarks/universal-thresholds.json
+      - name: Show scorecards
         if: always()
-        run: '[ -f bench-results/scorecard.md ] && cat bench-results/scorecard.md >> "$GITHUB_STEP_SUMMARY" || true'
+        run: |
+          for f in scorecard universal; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

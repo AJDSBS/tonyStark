@@ -64,7 +64,7 @@ public struct InteractionProfile: Codable, Equatable {
 
     public var gestureOptions: GestureOptions {
         GestureOptions(timeScale: accessibility.timeScale, extraShortcuts: grammar == .extended && !accessibility.oneHanded,
-                       oneHanded: accessibility.oneHanded, armStillness: grammar == .unified ? 0.07 : nil)
+                       oneHanded: accessibility.oneHanded, armStillness: grammar == .unified ? 0.05 : nil)
     }
 }
 

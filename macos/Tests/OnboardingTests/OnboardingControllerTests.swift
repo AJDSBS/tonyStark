@@ -54,11 +54,11 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(c.step, .calibrate(1))
     }
 
-    func testFourTargetsThenEnrollmentThenPracticeThenPermissions() {
+    func testFiveTargetsThenEnrollmentThenPracticeThenPermissions() {
         let c = OnboardingController(display: display, now: 0)
         c.cameraReady(at: 0)
         var t = hold(c, pointing(), at: Point(0.5, 0.5), from: 0, for: 0.6)
-        for corner in [Point(0.4, 0.4), Point(0.6, 0.4), Point(0.6, 0.6), Point(0.4, 0.6)] {
+        for corner in [Point(0.4, 0.4), Point(0.6, 0.4), Point(0.6, 0.6), Point(0.4, 0.6), Point(0.5, 0.5)] {
             t = hold(c, pointing(), at: corner, from: t + 0.1, for: 1.1)
         }
         XCTAssertEqual(c.step, .enroll(.palm))
@@ -83,7 +83,7 @@ final class OnboardingControllerTests: XCTestCase {
         let c = OnboardingController(display: display, now: 0)
         c.cameraReady(at: 0)
         var t = hold(c, pointing(), at: Point(0.5, 0.5), from: 0, for: 0.6)
-        for corner in [Point(0.4, 0.4), Point(0.6, 0.4), Point(0.6, 0.6), Point(0.4, 0.6)] {
+        for corner in [Point(0.4, 0.4), Point(0.6, 0.4), Point(0.6, 0.6), Point(0.4, 0.6), Point(0.5, 0.5)] {
             t = hold(c, pointing(), at: corner, from: t + 0.1, for: 1.1)
         }
         XCTAssertEqual(c.step, .enroll(.palm))

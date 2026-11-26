@@ -81,6 +81,17 @@ public enum GestureGrammar {
         return Set(entries.filter(\.core).map(\.command)).subtracting(reachable).sorted()
     }
 
+    /// Whether `entry` continues the entry `id`, directly or through the entries between them.
+    private static func continues(_ entry: GrammarEntry, _ id: String, in set: [GrammarEntry]) -> Bool {
+        var current = entry
+        while let parent = current.extends {
+            if parent == id { return true }
+            guard let next = set.first(where: { $0.id == parent }) else { return false }
+            current = next
+        }
+        return false
+    }
+
     /// Everything that makes a set of entries inconsistent: two gestures with the same steps, a gesture that fires
     /// as a side effect of another without saying so, a command with two gestures, and an "open" that does not end
     /// on a palm or a "close" that does not end on a fist.
@@ -90,7 +101,7 @@ public enum GestureGrammar {
             for b in set[(i + 1)...] {
                 if a.steps == b.steps { out.append("\(a.name) and \(b.name) use the same gesture") }
                 for (short, long) in [(a, b), (b, a)] where short.steps.count < long.steps.count
-                    && Array(long.steps.prefix(short.steps.count)) == short.steps && long.extends != short.id {
+                    && Array(long.steps.prefix(short.steps.count)) == short.steps && !continues(long, short.id, in: set) {
                     out.append("\(short.name) would fire in the middle of \(long.name)")
                 }
             }

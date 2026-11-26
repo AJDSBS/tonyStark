@@ -16,9 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private let hud = HUDPresenter()
     private let debug = DebugTools()
     private let calibrationStore = CalibrationStore()
+    let profileStore = ProfileStore()
+    var interaction = InteractionProfile.standard
     var desktop = Desktop()
     private(set) lazy var control = DesktopActions(isLive: { [unowned self] in self.live })
-    private lazy var engine = IntentEngine(context: self, executor: control, presenter: hud, layout: desktop)
+    lazy var engine = IntentEngine(context: self, executor: control, presenter: hud, layout: desktop)
     lazy var setup = SetupWindow(actions: self, hud: hud)
 
     var saved: [SavedCalibration] = []
@@ -79,6 +81,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         saved = calibrationStore.load()
+        interaction = profileStore.loadOrDefault(hasEarlierCalibration: !saved.isEmpty)
+        engine.profile = interaction
         engine.latency = debug.latency
         engine.rendersCursorExternally = true
         hud.ringFollowsDisplayLoop = true
@@ -147,6 +151,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let applicationMenu = NSMenuItem(title: "Tony Stark", action: nil, keyEquivalent: "")
         applicationMenu.submenu = menu.copy() as? NSMenu
         menuBar.addItem(applicationMenu)
+        let accessibilityMenu = NSMenuItem(title: "Accessibility", action: nil, keyEquivalent: "")
+        accessibilityMenu.submenu = makeAccessibilityMenu()
+        menuBar.addItem(accessibilityMenu)
         let debugMenu = NSMenuItem(title: "Debug", action: nil, keyEquivalent: "")
         debugMenu.submenu = debug.makeMenu()
         menuBar.addItem(debugMenu)
