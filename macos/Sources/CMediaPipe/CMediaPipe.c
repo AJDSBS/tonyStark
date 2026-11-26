@@ -25,8 +25,10 @@ typedef struct {
     bool has_presence; float presence; const char *name;
 } Landmark;
 typedef struct { Landmark *landmarks; uint32_t count; } Landmarks;
+typedef struct { int index; float score; const char *category_name; const char *display_name; } Category;
+typedef struct { Category *categories; uint32_t count; } Categories;
 typedef struct {
-    void *handedness; uint32_t handedness_count;
+    Categories *handedness; uint32_t handedness_count;
     Landmarks *image; uint32_t image_count;
     Landmarks *world; uint32_t world_count;
 } HandResult;
@@ -124,6 +126,14 @@ int ts_hand_detect(TSHandTracker *t, const uint8_t *bgra, int width, int height,
         if (result.image) {
             out->count = result.image_count < TS_MAX_HANDS ? result.image_count : TS_MAX_HANDS;
             for (unsigned int hand = 0; hand < out->count; hand++) {
+                if (result.handedness && hand < result.handedness_count) {
+                    Categories labels = result.handedness[hand];
+                    if (labels.categories && labels.count > 0 && labels.categories[0].category_name) {
+                        const char *name = labels.categories[0].category_name;
+                        if (strcmp(name, "Left") == 0) out->hands[hand].handedness = TS_HANDEDNESS_LEFT;
+                        else if (strcmp(name, "Right") == 0) out->hands[hand].handedness = TS_HANDEDNESS_RIGHT;
+                    }
+                }
                 Landmarks points = result.image[hand];
                 if (points.count == 21 && points.landmarks) {
                     out->hands[hand].has_image = 1;

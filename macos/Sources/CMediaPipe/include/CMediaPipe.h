@@ -5,9 +5,13 @@
 typedef struct TSHandTracker TSHandTracker;
 typedef struct { float x, y, z; } TSJoint;
 #define TS_MAX_HANDS 2
+#define TS_HANDEDNESS_UNKNOWN 0
+#define TS_HANDEDNESS_LEFT 1
+#define TS_HANDEDNESS_RIGHT 2
 typedef struct {
     int has_image;
     int has_world;
+    int handedness;
     TSJoint image[21];
     TSJoint world[21];
 } TSHand;

@@ -1,0 +1,30 @@
+name: Swift
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  portable:
+    name: Portable modules (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  macos:
+    name: macOS app
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: swift test
+      - run: bash scripts/build-app.sh

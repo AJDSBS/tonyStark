@@ -1,17 +1,39 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+// Perception, Gestures, Intent and Diagnostics depend only on Foundation, so they
+// build and test on any host. The AppKit modules and the app exist on macOS only.
+var targets: [Target] = [
+    .target(name: "Diagnostics"),
+    .target(name: "CMediaPipe"),
+    .target(name: "Perception", dependencies: ["Diagnostics", "CMediaPipe"]),
+    .target(name: "Gestures", dependencies: ["Perception"]),
+    .target(name: "Intent", dependencies: ["Diagnostics", "Gestures", "Perception"]),
+    .target(name: "Settings", dependencies: ["Gestures", "Intent"]),
+    .executableTarget(name: "ReplayTool", dependencies: ["Intent", "Perception"]),
+    .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics"]),
+    .testTarget(name: "PerceptionTests", dependencies: ["Perception"]),
+    .testTarget(name: "GesturesTests", dependencies: ["Gestures", "Perception"]),
+    .testTarget(name: "IntentTests", dependencies: ["Intent", "Gestures", "Perception"]),
+    .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"])
+]
+var products: [Product] = [.executable(name: "tonystark-replay", targets: ["ReplayTool"])]
+
+#if os(macOS)
+targets += [
+    .target(name: "Actions", dependencies: ["Gestures", "Intent", "Perception"]),
+    .target(name: "HUD", dependencies: ["Diagnostics", "Intent", "Perception"]),
+    .executableTarget(name: "TonyStark", dependencies: [
+        "Actions", "Diagnostics", "Gestures", "HUD", "Intent", "Perception", "Settings"
+    ])
+]
+products.append(.executable(name: "TonyStark", targets: ["TonyStark"]))
+#endif
+
 let package = Package(
     name: "TonyStark",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "TonyStark", targets: ["TonyStark"])],
-    targets: [
-        .target(name: "GestureCore"),
-        .target(name: "CMediaPipe"),
-        .target(name: "HandTracking", dependencies: ["GestureCore", "CMediaPipe"]),
-        .executableTarget(name: "TonyStark", dependencies: ["GestureCore", "HandTracking"]),
-        .testTarget(name: "GestureCoreTests", dependencies: ["GestureCore"]),
-        .testTarget(name: "HandTrackingTests", dependencies: ["HandTracking"])
-    ],
+    products: products,
+    targets: targets,
     swiftLanguageModes: [.v5]
 )
