@@ -9,6 +9,7 @@ mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Frameworks" "$app_dir/Cont
 cp "$bin_dir/TonyStark" "$app_dir/Contents/MacOS/TonyStark"
 cp vendor/mediapipe/libmediapipe.dylib "$app_dir/Contents/Frameworks/libmediapipe.dylib"
 cp vendor/mediapipe/hand_landmarker.task "$app_dir/Contents/Resources/hand_landmarker.task"
+cp vendor/mediapipe/face_landmarker.task "$app_dir/Contents/Resources/face_landmarker.task"
 cp vendor/mediapipe/LICENSE vendor/mediapipe/NOTICE "$app_dir/Contents/Resources/MediaPipe/"
 cat > "$app_dir/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

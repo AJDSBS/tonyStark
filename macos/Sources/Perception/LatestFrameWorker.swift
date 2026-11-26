@@ -28,6 +28,12 @@ public final class LatestFrameWorker<Value>: @unchecked Sendable {
         return FrameCounts(processed: handled, dropped: skipped)
     }
 
+    /// Whether a value is waiting behind the one being handled.
+    public var hasPending: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return pending != nil
+    }
+
     public func submit(_ value: Value) {
         lock.lock()
         if pending != nil { skipped += 1 }

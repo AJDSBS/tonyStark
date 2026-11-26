@@ -49,6 +49,15 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     public var onFailure: ((String) -> Void)?
     /// Which delegate runs the hand model, once the tracker has loaded.
     public private(set) var trackerDelegate: DelegateOutcome?
+    /// Face tracking, when the bundle has `face_landmarker.task`: it runs on the inference queue after each hand
+    /// result has been handed on, at most at `faceThrottle`'s rate and never while a newer frame waits.
+    private var faceTracker: FaceLandmarkTracker?
+    private var faceThrottle = SecondaryWorkThrottle()
+    private var faceEstimator: FaceGeometryEstimator?
+    /// Whether a face is in view, for anything that should pause without one.
+    public let facePresence = FacePresenceFilter()
+    /// Every face result, on the inference queue: eye positions in millimetres, or nil when no face was found.
+    public var onFace: ((FaceEstimate?) -> Void)?
 
     public override init() {
         super.init()
@@ -109,6 +118,15 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                                               delegate: .fromEnvironment(), gpuProbe: Self.gpuProbe)
             handTracker = tracker
             trackerDelegate = tracker.delegate
+            let faceModel = resources.appendingPathComponent("face_landmarker.task")
+            if FileManager.default.fileExists(atPath: faceModel.path) {
+                do {
+                    faceTracker = try FaceLandmarkTracker(libraryPath: framework.appendingPathComponent("libmediapipe.dylib").path,
+                                                          modelPath: faceModel.path, delegate: .cpu)
+                } catch {
+                    Self.log.error("face tracker unavailable: \(error.localizedDescription, privacy: .public)")
+                }
+            }
             Self.log.info("hand tracker running on \(tracker.delegate.summary, privacy: .public)")
             guard let device = Self.devices.first(where: { $0.uniqueID == deviceID }) else {
                 throw NSError(domain: "Camera", code: 1, userInfo: [NSLocalizedDescriptionKey: "Selected camera is unavailable."])
@@ -175,7 +193,7 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     public func stop() {
         generation += 1
         inference.discardPending(); delivery.discardPending()
-        queue.async { self.session.stopRunning(); self.handTracker = nil; self.device = nil }
+        queue.async { self.session.stopRunning(); self.handTracker = nil; self.faceTracker = nil; self.device = nil }
     }
 
     public func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -207,6 +225,18 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         delivery.submit(CameraFrame(image: image, tracked: HandFrame(
             source: deviceID, time: frame.captured, aspectRatio: Double(width) / Double(max(1, height)),
             hands: hands, timing: timing, light: measureLight(frame.pixels, hands: hands))))
+        trackFace(frame, width: Double(width), height: Double(height))
+    }
+
+    private func trackFace(_ frame: Pending, width: Double, height: Double) {
+        guard let faceTracker, faceThrottle.shouldRun(at: MonotonicClock.now(), newerFrameWaiting: inference.hasPending) else { return }
+        if faceEstimator.map({ $0.intrinsics.width != width || $0.intrinsics.height != height }) ?? true {
+            faceEstimator = FaceGeometryEstimator(intrinsics: .assumed(width: width, height: height))
+        }
+        let face = (try? faceTracker.detect(pixelBuffer: frame.pixels, time: frame.captured))?.first
+        let estimate = face.flatMap { faceEstimator?.estimate($0, at: frame.captured) }
+        facePresence.record(estimate, at: frame.captured)
+        onFace?(estimate)
     }
 
     /// How the picture is lit, measured on a 64-point grid every fifth frame (the light does not change faster than

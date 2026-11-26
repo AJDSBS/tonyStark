@@ -31,4 +31,6 @@ public final class HUDPresenter: IntentPresenter {
         overlay.show(at: point, message: message, live: live, moves: !ringFollowsDisplayLoop || !overlay.isVisible)
     }
     public func hideTarget() { overlay.hide() }
+    /// Scales the ring and its caption by viewing angle; see `TargetOverlay.setScale`.
+    public func setViewingScale(_ scale: Double) { overlay.setScale(scale) }
 }
