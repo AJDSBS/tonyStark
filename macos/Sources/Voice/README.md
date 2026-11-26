@@ -99,6 +99,19 @@ Other scripts: `convert-ecapa.py` (Core ML conversion, checked against SpeechBra
 `ecapa-cohort.py` (writes `Sources/Voice/ECAPACohort.swift` from development seeds), `whisperkit-manifest.py`
 (writes the pinned, hashed `Sources/VoiceMac/WhisperManifest.swift`).
 
+## Choosing the operating point (Phase 7)
+
+This rule was written down before seeds 10–12 were generated or scored. The threshold multiplier
+z (cohort mean + z·sd under AS-norm against the top 40 cohort scores) is the smallest value on
+a 0.1 grid, no lower than Phase 6's 2.9, for which the pooled impostor FAR over development seeds
+0 and 4–9 is at most 0.8% and no single development seed is above 0.8%. The candidate
+configuration (ECAPA + CAM++ fused, sixteen enrollment phrases) gives 0.18% pooled and at most
+0.51% on one seed at z = 2.9, so z stays at 2.9. Seeds 1–3 had already been scored with the
+candidate (seed 1 FAR 3.0%, over CI's 2.5% gate), so they are reported as seen but not used for
+selection. Seeds 10–12 are the judge, and the cohort comes from development seeds 0, 4 and 5 only.
+If seed 1, which CI gates, fails any existing gate with the candidate, the app keeps Phase 6's
+operating point (ECAPA, ten phrases), and the candidate's numbers are reported but not shipped.
+
 ## What the simulator cannot show
 
 Real voices are far more distinct than Piper's synthetic speakers (cross-speaker cosine
