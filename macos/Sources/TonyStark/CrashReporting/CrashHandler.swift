@@ -96,8 +96,9 @@ enum CrashHandler {
 
         pendingPath = strdup(store.pendingFile.path)
         let preamble = CrashRecordFormat.preamble(kind: .signal, base: base, end: end, version: version, build: build, revision: revision)
-        preambleBuffer = strdup(preamble)
-        preambleCount = strlen(preambleBuffer)
+        let preambleCopy = strdup(preamble)
+        preambleBuffer = preambleCopy
+        preambleCount = preambleCopy.map { strlen($0) } ?? 0
         scratch = UnsafeMutablePointer<CChar>.allocate(capacity: scratchCapacity)
         frameBuffer = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: frameCapacity)
         _ = backtrace(frameBuffer, Int32(frameCapacity))

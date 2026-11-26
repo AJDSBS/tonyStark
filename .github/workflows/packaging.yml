@@ -17,7 +17,7 @@ jobs:
       - name: shellcheck
         run: shellcheck -x -P SCRIPTDIR -s bash macos/scripts/*.sh macos/scripts/lib/common.sh macos/scripts/tests/run.sh macos/scripts/tests/shims/*
       - name: actionlint
-        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:v1.7.12 -color
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
       - name: Signing, notarization, DMG and appcast control flow (stand-in Apple tools)
         run: bash macos/scripts/tests/run.sh
 
