@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         return executor
     }()
     lazy var engine = IntentEngine(context: self, executor: executor, presenter: HologramPresenter(wrapping: hud, hud: holo), layout: desktop)
-    private(set) lazy var voice = VoiceController(executor: executor)
+    private(set) lazy var voice = VoiceController(executor: control)
     lazy var setup = SetupWindow(actions: self, hud: hud)
 
     var saved: [SavedCalibration] = []

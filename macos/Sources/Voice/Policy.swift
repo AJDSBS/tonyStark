@@ -95,14 +95,15 @@ public enum RiskTier: Int, Comparable, Codable, Sendable, CaseIterable {
 /// | Tier | Commands |
 /// | --- | --- |
 /// | safe | play/pause, next/previous track, volume up/down, mute, scroll, Mission Control, show desktop |
-/// | standard | open/switch/hide app, new tab/window, minimize, full screen, undo/redo, copy/paste/select all, save, click, move window, gesture-only commands |
-/// | risky | close window, close tab, quit app, delete, send, gesture browser close |
+/// | standard | open/switch/hide app, new tab/window, minimize, full screen, undo/redo, copy/paste/select all, save, click, move window, zoom, rotate, send window to display, dismiss, switch Space, gesture-only commands |
+/// | risky | close window, close tab, quit app, delete, send, gesture browser close, close tossed window, plugin commands (a plugin can do anything) |
 public enum RiskTable {
     public static func tier(of command: Command) -> RiskTier {
         switch command {
         case .scroll, .missionControl: return .safe
-        case .moveCursor, .click, .minimizeSelectedWindow, .grabWindow, .dragWindow, .releaseWindow, .clearSelection: return .standard
-        case .closeBrowserTab: return .risky
+        case .moveCursor, .click, .minimizeSelectedWindow, .grabWindow, .dragWindow, .releaseWindow, .clearSelection,
+             .zoom, .rotate, .moveWindowToDisplay, .dismiss, .switchSpace: return .standard
+        case .closeBrowserTab, .closeGrabbedWindow, .plugin: return .risky
         case .spoken(let spoken): return tier(of: spoken)
         }
     }
