@@ -81,6 +81,12 @@ public enum VoiceEvent: Equatable {
     case guestSession(GuestSession?)
     case said(String)
     case state(VoiceState)
+    /// What the replay detector and lip sync saw, and what they decided, before authorisation.
+    case liveness(LivenessDecision, LivenessEvidence)
+    /// The owner's voice print learned from an accepted command (`TemplateAdapter`).
+    case templateAdapted(SpeakerTemplate)
+    /// The voice print checked was the weighted mean of this many utterances (the "say that again?" retry and the first try).
+    case speakerAveraged(utterances: Int)
 }
 
 /// Latency samples, in seconds: wake word to final transcript, and end of speech to the
@@ -132,6 +138,20 @@ public final class VoicePipeline {
     /// Act on a complete, confident partial transcript once the speaker pauses (see `commitEarlyIfComplete`).
     public var commitsOnStablePartial = true
     public var llm: LLMToolCaller?
+    /// Scores each command's audio for loudspeaker playback; nil (the default) leaves the audio
+    /// check off. The app sets `.standard`.
+    public var replayDetector: ReplayDetector?
+    /// Mouth movement from the face tracker, for the lip-sync check; nil when there is none.
+    public var lips: LipActivityProviding?
+    /// Lets the owner's voice print learn from confidently accepted commands; nil (the default)
+    /// keeps it fixed. The app sets `.standard` and saves what `onTemplateAdapted` hands it.
+    public var adaptation: TemplateAdaptationPolicy?
+    /// Called with the adapted template so the app can save it (`SpeakerTemplateStore`).
+    public var onTemplateAdapted: ((SpeakerTemplate) -> Void)?
+    /// Wall-clock time, for adaptation's daily limit.
+    public var date: () -> Date = Date.init
+    /// How long after "say that again?" the first try still counts towards the retry's voice print.
+    public var averagingWindow = 12.0
 
     private let wake: WakeWordDetector
     private let transcriber: SpeechTranscriber
@@ -177,6 +197,10 @@ public final class VoicePipeline {
     private var repeatAsked = false
     private var pendingStages: (transcript: Double, silence: Double)?
     private var embeddingCache: (end: Double, embedding: [Float]?)?
+    /// The first try's voice print while a "say that again?" retry is awaited.
+    private var previousAttempt: SpeakerEvidence?
+    /// The voice print and score the last decision used.
+    private var lastPrint: (embedding: [Float], score: Double)?
 
     private enum Input {
         case transcript(TranscriptUpdate, Int)
@@ -282,6 +306,7 @@ public final class VoicePipeline {
         }
         emit(.wake(detection))
         repeatAsked = false
+        previousAttempt = nil
         generation += 1
         utterance = Utterance(wake: detection, start: detection.utteranceStart, commandStart: detection.keywordEnd)
         transcriber.begin(at: detection.keywordEnd)
@@ -464,11 +489,19 @@ public final class VoicePipeline {
             return .unknown(score: nil)
         }
         let cached = embeddingCache.flatMap { abs($0.end - end) < 0.005 ? $0.embedding : nil }
-        guard let embedding = cached ?? self.embedding(for: u, end: end) else {
+        guard let current = cached ?? self.embedding(for: u, end: end) else {
             emit(.speaker(nil))
             return .unknown(score: nil)
         }
+        var embedding = current
+        if let previous = previousAttempt, clock() - previous.time <= averagingWindow {
+            let mine = SpeakerEvidence(embedding: current, weight: SpeakerEvidence.weight(of: SignalQuality.analyze(utteranceAudio(u, end: end))), time: end)
+            embedding = SpeakerEvidence.average([previous, mine]) ?? current
+            emit(.speakerAveraged(utterances: 2))
+        }
+        previousAttempt = nil
         let decision = SpeakerVerifier(template: template, cohort: cohort).verify(embedding)
+        lastPrint = (embedding, decision.score)
         emit(.speaker(decision))
         if decision.accepted { return .owner(score: decision.score) }
         if let session = guestSession, session.isActive(at: clock()) { return .guest(score: decision.score) }
@@ -478,8 +511,37 @@ public final class VoicePipeline {
     /// The voice print of the whole utterance, wake word included: more speech, a steadier score.
     private func embedding(for u: Utterance, end: Double) -> [Float]? {
         guard let embedder else { return nil }
-        let audio = history.samples(from: u.start - 0.1, to: min(end + 0.12, u.start + timeouts.maximumUtterance + 1))
-        return embedder.embed(audio, sampleRate: history.sampleRate)
+        return embedder.embed(utteranceAudio(u, end: end), sampleRate: history.sampleRate)
+    }
+
+    /// The audio the speaker and liveness checks look at.
+    private func utteranceAudio(_ u: Utterance, end: Double) -> [Float] {
+        history.samples(from: u.start - 0.1, to: min(end + 0.12, u.start + timeouts.maximumUtterance + 1))
+    }
+
+    /// Replay detector and lip sync over the utterance, combined by the authorizer's liveness policy.
+    private func checkLiveness(_ u: Utterance, end: Double) -> (LivenessDecision, LivenessEvidence) {
+        let from = u.start - 0.1, to = min(end + 0.12, u.start + timeouts.maximumUtterance + 1)
+        let audio = history.samples(from: from, to: to)
+        let start = to - Double(audio.count) / history.sampleRate
+        let lipSync = lips?.mouthOpening(from: start, to: to).map {
+            LipSync.score(audio: audio, sampleRate: history.sampleRate, start: start, mouth: $0, policy: authorizer.liveness.lipSync)
+        }
+        let evidence = LivenessEvidence(replayProbability: replayDetector?.replayProbability(audio, sampleRate: history.sampleRate), lipSync: lipSync)
+        let decision = authorizer.liveness.evaluate(evidence, mode: authorizer.presence.mode)
+        emit(.liveness(decision, evidence))
+        return (decision, evidence)
+    }
+
+    /// Lets the template learn from a command the owner was accepted for, within `adaptation`'s bounds.
+    private func adapt(presence: PresenceDecision, liveness: (LivenessDecision, LivenessEvidence)) {
+        guard let policy = adaptation, let template, let print = lastPrint else { return }
+        let evidence = AdaptationEvidence(facePresent: presence == .present, liveness: liveness.0, replayProbability: liveness.1.replayProbability)
+        guard case .updated(let updated) = TemplateAdapter.update(template, with: print.embedding, evidence: evidence, cohort: cohort,
+                                                                  policy: policy, now: date()) else { return }
+        self.template = updated
+        emit(.templateAdapted(updated))
+        onTemplateAdapted?(updated)
     }
 
     private func decide(_ u: Utterance) {
@@ -530,18 +592,27 @@ public final class VoicePipeline {
         if template == nil, !(guestSession?.isActive(at: clock()) ?? false) {
             return reject(.denied(.noOwnerEnrolled), say: "Set up your voice first, so I know it's you.", at: clock())
         }
-        switch authorizer.authorize(tier: tier, speaker: speaker, guestSession: guestSession, presence: decision, now: clock()) {
-        case .denied(.notOwner) where shouldAskToRepeat(speaker, tier: tier, presence: decision, utterance: u):
+        let liveness = checkLiveness(u, end: end)
+        let authorization = authorizer.authorize(tier: tier, speaker: speaker, guestSession: guestSession, presence: decision,
+                                                 liveness: liveness.0, now: clock())
+        switch authorization {
+        case .denied(.notOwner) where !liveness.0.isSuspectedReplay && shouldAskToRepeat(speaker, tier: tier, presence: decision, utterance: u):
+            let first = lastPrint.map { SpeakerEvidence(embedding: $0.embedding, weight: SpeakerEvidence.weight(of: SignalQuality.analyze(utteranceAudio(u, end: end))), time: end) }
             emit(.rejected(.askedToRepeat))
             reset()
             repeatAsked = true
+            previousAttempt = first
             say("Sorry, say that again?")
             utterance = Utterance(wake: u.wake, start: clock(), commandStart: clock())
             state = .awake(until: clock() + timeouts.awake)
         case .denied(let reason):
             reject(.denied(reason), say: Self.explanation(reason, speaker: speaker), at: clock())
         case .allowed(let needsConfirmation):
-            guard needsConfirmation else { return run(command, speechEnd: measured ? end : nil) }
+            guard needsConfirmation else {
+                run(command, speechEnd: measured ? end : nil)
+                if speaker.isOwner { adapt(presence: decision, liveness: liveness) }
+                return
+            }
             generation += 1
             let g = generation
             utterance = nil
@@ -549,6 +620,7 @@ public final class VoicePipeline {
             emit(.confirmationRequested(command))
             say("\(Self.describe(command))? Confirm with a gesture.")
             confirmation.begin(since: clock()) { [weak self] answer, time in self?.enqueue(.confirmation(answer, time, g)) }
+            if speaker.isOwner { adapt(presence: decision, liveness: liveness) }
         }
     }
 
@@ -572,7 +644,7 @@ public final class VoicePipeline {
         let decision = PresenceCheck.evaluate(authorizer.presence, provider: presence, camera: camera(), start: u.start, end: end,
                                               now: clock(), tier: .standard)
         emit(.presence(decision))
-        guard case .allowed = authorizer.authorizeMeta(speaker: speaker, presence: decision) else {
+        guard case .allowed = authorizer.authorizeMeta(speaker: speaker, presence: decision, liveness: checkLiveness(u, end: end).0) else {
             return reject(.denied(.ownerOnly), say: nil, at: clock())
         }
         switch meta {
