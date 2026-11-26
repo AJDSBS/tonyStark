@@ -83,11 +83,7 @@ swift build -c release --product tonystark-bench
 
 ## What is simulated
 
-<<<<<<< HEAD
-Each scene places screens and a camera in a room, in millimetres: a 13-inch laptop whose user moves their chair, a 10-inch notebook held close, a laptop beside a 27-inch monitor, a sweep from 30 to 80 cm, three 24-inch monitors with a webcam on the middle one, the same with the webcam knocked after calibration, a face that disappears while the user aims, a 120-inch projector across a room, a 65-inch TV from the sofa, and a user standing at the distance where pointing switches to the air trackpad. Each run draws a person (iris 11.7 ± 0.45 mm, interocular distance, hand size, glasses, which eye they sight with, reach) and a camera field of view between 62° and 74°, which the software does not know. It then renders what the face and hand trackers would report, frame by frame, with landmark jitter, slow iris-radius bias, dropped and occluded frames, aiming error and outliers. The user runs the calibration session as the app would, then aims at random targets, moves, wanders and makes spot checks. Pointing error is the angle at the eye between where the cursor is and where the person meant, measured on holds after the Phase 1 cursor smoother. "Phase 0 four-point mapping" is the 2D homography from the same calibration's samples, which is what the app used before.
-=======
 Each scene places screens and a camera in a room, in millimetres: a 13-inch laptop whose user moves their chair, a 10-inch notebook held close, a laptop beside a 27-inch monitor, a sweep from 30 to 80 cm, three 24-inch monitors with a webcam on the middle one, the same with the webcam knocked after calibration, a face that disappears while the user aims, a 120-inch projector across a room, a 65-inch TV from the sofa, and a user standing at the distance where pointing switches to the air trackpad. Each run draws a person (iris 11.7 ± 0.45 mm, interocular distance, hand size, glasses, which eye they sight with, reach) and a camera field of view between 62° and 74°, which the software does not know. It then renders what the face and hand trackers would report, frame by frame, with landmark jitter, slow iris-radius bias, dropped and occluded frames, aiming error and outliers. The user runs the calibration session as the app would, then aims at random targets, moves, wanders and makes spot checks. Pointing error is the angle at the eye between where the cursor is and where the person meant, measured on holds after the Phase 1 cursor smoother. "Phase 0 four-point mapping" is the 2D homography from the same calibration's samples, which is what the app used before. When the pointer is on the air trackpad, the user steers instead of aiming: they move a hand held in front of them toward the target, reacting to where they saw the cursor 0.15 s ago, and lower and re-raise it when it has travelled 18 cm.
->>>>>>> origin/capy/phase-4-any-screen
 
 ## Metrics
 
@@ -102,7 +98,6 @@ Pointing, calibration success and residual, outlier handling, mode changes again
 - **The calibration UI.** The session's state machine runs; nothing draws its targets.
 - **Inference cost on a Mac.** The latency metrics use assumed costs (hand 9 ms, face 6 ms per frame, more on the slow profile). On a 2-core Linux CPU the real face model took 9.5 ms and the hand model 40 ms on a 640 × 480 frame with no hand in it.
 
-<<<<<<< HEAD
 
 # Stark and hologram scorecards
 
@@ -115,5 +110,3 @@ swift build -c release --product tonystark-bench
 `--suite stark` plays every Stark gesture and direction on eight sensor profiles (the four standard ones, each also with doubled tracker error), a set of near-miss streams for each gesture, and an ambient day that includes lookalike behavior. It reports per-gesture hit rate, time to command, misfires on near misses and false fires per hour, and gates misfires at zero. The existing hand and universal scorecards also run with every Stark gesture enabled, so every older negative stream and the eight-hour ambient day count against the new recognizers. `misfires_per_hour` in the universal card is gated at 1.0. `docs/stark-gestures.md` lists what this cannot prove.
 
 `--suite hologram` measures the HUD and the plugin API without a GPU or a speaker: angular-size error of every HUD element across displays from 10 to 120 inches against a fixed-point baseline, scene build time and a modelled frame cost against the 60 fps budget on a base M1, the synthesized cues (level, clipping, clicks, distinctness, rate limiting, event-to-mixer latency), the system-panel sampling rate and memory, plugin dispatch overhead, isolation of hung, crashing, flooding and hostile plugins, manifest validation, and a stress stream of tens of thousands of events. The frame cost uses assumed M1 constants; the GPU is not measured. `docs/hologram-hud.md` lists what this cannot prove.
-=======
->>>>>>> origin/capy/phase-4-any-screen

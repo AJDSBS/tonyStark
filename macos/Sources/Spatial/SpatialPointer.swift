@@ -78,12 +78,9 @@ public struct SpatialPointer {
     private var lastFaceTime: Double?
     private var modeSwitch: DistanceModeSwitch
     private var trackpad: AirTrackpad
-<<<<<<< HEAD
-=======
     /// Millimetres per image pixel for the hand on the trackpad, fixed for each stroke: the fingertip's depth is noisy
     /// at a distance, and letting it rescale the hand's position would move the cursor while the hand holds still.
     private var strokeScale: Double?
->>>>>>> origin/capy/phase-4-any-screen
     private var handoff: Handoff
     private var lastShown: (x: Double, y: Double)?
     private var offScreenSince: Double?
@@ -102,11 +99,7 @@ public struct SpatialPointer {
     /// Forgets the aim: the next pointing hand starts fresh. The learned eye position is kept.
     public mutating func reset() {
         mode = nil; lastShown = nil; lastRay = nil; offScreenSince = nil
-<<<<<<< HEAD
-        tipDepth.reset(); trackpad.clutch(); handoff.clear(); modeSwitch.reset()
-=======
         tipDepth.reset(); trackpad.clutch(); strokeScale = nil; handoff.clear(); modeSwitch.reset()
->>>>>>> origin/capy/phase-4-any-screen
     }
 
     /// The last smoothed sighting point, however old.
@@ -144,11 +137,7 @@ public struct SpatialPointer {
     public mutating func update(time: Double, face: FaceEstimate?, hand: TrackedHand?, pointing: Bool) -> PointerOutput? {
         observe(face: face, at: time)
         guard pointing, let hand, let tip = FingertipLocator.locate(hand, intrinsics: model.intrinsics) else {
-<<<<<<< HEAD
-            trackpad.clutch(); tipDepth.reset()
-=======
             trackpad.clutch(); tipDepth.reset(); strokeScale = nil
->>>>>>> origin/capy/phase-4-any-screen
             return nil
         }
         var fingertip = model.user.fingertip(tip.position)
@@ -187,16 +176,10 @@ public struct SpatialPointer {
             if mode != .trackpad {
                 let start = lastShown ?? desktop.values.first.map { $0.point(normalized: 0.5, 0.5) } ?? (0, 0)
                 trackpad.configuration = configuration.trackpad
-<<<<<<< HEAD
-                trackpad.engage(at: start); handoff.clear()
-            }
-            let scale = depth / model.intrinsics.focalLength
-=======
                 trackpad.engage(at: start); handoff.clear(); strokeScale = nil
             }
             let scale = strokeScale ?? depth / model.intrinsics.focalLength
             strokeScale = scale
->>>>>>> origin/capy/phase-4-any-screen
             let hand = Point(tip.image.x * model.intrinsics.width * scale, tip.image.y * model.intrinsics.height * scale)
             raw = trackpad.update(hand: hand, at: time, screens: Array(desktop.values))
         case .ray:

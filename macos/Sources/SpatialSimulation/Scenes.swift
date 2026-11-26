@@ -151,11 +151,7 @@ public enum SceneLibrary {
                           bounds: DesktopRect(x: 0, y: 0, width: 1920, height: 1080), reported: false)],
         seat: HeadPose(midpoint: Vec3(200, -350, 1050), pitch: 0.2),
         secondSeat: Vec3(-300, 0, 0),
-<<<<<<< HEAD
-        steps: [.aim(count: 8), .spotCheck, .move(to: HeadPose(midpoint: Vec3(150, -500, 3200)), seconds: 3), .wander(seconds: 10),
-=======
         steps: [.aim(count: 8), .spotCheck, .move(to: HeadPose(midpoint: Vec3(150, -500, 3200)), seconds: 3), .wander(seconds: 10), .aim(count: 6),
->>>>>>> origin/capy/phase-4-any-screen
                 .move(to: HeadPose(midpoint: Vec3(250, -400, 1000), pitch: 0.2), seconds: 3), .aim(count: 8), .spotCheck, .spotCheck],
         expectedModeChanges: 2...2)
 
@@ -165,11 +161,7 @@ public enum SceneLibrary {
                           bounds: DesktopRect(x: 0, y: 0, width: 1920, height: 1080))],
         seat: HeadPose(midpoint: Vec3(0, 150, 1100)),
         secondSeat: Vec3(-250, 0, 0),
-<<<<<<< HEAD
-        steps: [.aim(count: 6), .spotCheck, .move(to: HeadPose(midpoint: Vec3(150, 350, 2700), pitch: -0.05), seconds: 3), .wander(seconds: 15)],
-=======
         steps: [.aim(count: 6), .spotCheck, .move(to: HeadPose(midpoint: Vec3(150, 350, 2700), pitch: -0.05), seconds: 3), .wander(seconds: 15), .aim(count: 6)],
->>>>>>> origin/capy/phase-4-any-screen
         expectedModeChanges: 1...1)
 
     public static let hover = SpatialScene(
