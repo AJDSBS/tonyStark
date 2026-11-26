@@ -13,6 +13,14 @@ public struct HandObservation {
     public var isPartial: Bool { samples.count == 1 && samples[0] == nil }
 }
 
+/// How the aim point becomes a cursor position.
+public enum CursorSmoothing: Equatable {
+    /// The original single-pole filter, which moves the pointer only when a frame arrives.
+    case legacy
+    /// One Euro filtering, pointer acceleration and look-ahead, drawn at the display's refresh rate.
+    case smooth(CursorSmoothingConfig)
+}
+
 /// Turns hand frames into commands. This is the gesture pipeline that used to live in
 /// the app delegate: pose classification, two-hand and clap priority, display routing,
 /// cursor filtering and holding, and the single-hand state machine. It has no AppKit
@@ -25,7 +33,18 @@ public final class IntentEngine {
     private unowned let presenter: IntentPresenter
 
     private var machine = GestureMachine()
-    private var filter = CursorFilter()
+    private var legacyFilter = CursorFilter()
+    private var smoother = CursorSmoother()
+    /// How the aim point is smoothed. Changing it restarts aiming.
+    public var smoothing: CursorSmoothing = .smooth(.standard) {
+        didSet {
+            guard smoothing != oldValue else { return }
+            if case .smooth(let config) = smoothing { smoother.config = config; cursorTrack.configure(config.prediction) }
+            resetCursorFilters()
+        }
+    }
+    /// The latest aim sample for a display-rate renderer. Empty unless smoothing is on and aiming.
+    public let cursorTrack = CursorTrack()
     private var cursorHold = CursorHold()
     private var activeRoute: Route?
     private var selector = RouteSelector()
@@ -125,6 +144,18 @@ public final class IntentEngine {
         handle(machine.expire(at: now), now: now)
     }
 
+    // MARK: Cursor
+
+    /// Where the pointer should be drawn at `time`: the latest aim carried forward by the look-ahead.
+    /// Nil when nothing is aimed or smoothing is `.legacy`.
+    public func cursor(at time: Double) -> CGPoint? {
+        cursorTrack.position(at: time).map(layout.clamp)
+    }
+
+    private func resetCursorFilters() {
+        legacyFilter.reset(); smoother.reset(); cursorTrack.clear()
+    }
+
     // MARK: Resets
 
     public func resetTwoHandGestures() {
@@ -135,7 +166,7 @@ public final class IntentEngine {
     }
 
     public func resetInteraction() {
-        _ = machine.reset(); _ = executor.perform(.releaseWindow); filter.reset(); presenter.hideTarget()
+        _ = machine.reset(); _ = executor.perform(.releaseWindow); resetCursorFilters(); presenter.hideTarget()
         cursorHold.reset()
         _ = executor.perform(.clearSelection)
         lastPoint = nil; lastAim = nil; dragAnchor = nil; dragAim = nil; dragScreen = nil
@@ -243,13 +274,29 @@ public final class IntentEngine {
     private func aim(_ point: Point, at now: Double) {
         guard let route = activeRoute, let mapped = route.mapping.map(point), let r = layout.bounds(of: route.displayID) else { return }
         let bounded = Point(min(1, max(0, mapped.x)), min(1, max(0, mapped.y)))
-        let filtered = filter.update(bounded, at: now)
+        var estimate: CursorEstimate?
+        let filtered: Point
+        switch smoothing {
+        case .legacy:
+            filtered = legacyFilter.update(bounded, at: now)
+        case .smooth:
+            let e = smoother.update(bounded, aspect: r.height / r.width, at: now)
+            estimate = e
+            filtered = e.position
+        }
         let proposed = layout.clamp(CGPoint(x: r.minX + filtered.x * (r.width - 1),
                                             y: r.minY + filtered.y * (r.height - 1)))
         let wasLocked = cursorHold.isLocked
         let held = cursorHold.update(Point(Double(proposed.x), Double(proposed.y)), at: now)
         let target = CGPoint(x: held.x, y: held.y)
         lastPoint = target
+        if let estimate {
+            let lead = cursorHold.isLocked ? CGPoint.zero : CGPoint(x: estimate.lead.x * (r.width - 1), y: estimate.lead.y * (r.height - 1))
+            let held = cursorHold.isLocked
+            cursorTrack.update(position: target, velocity: lead, deceleration: held ? 0 : estimate.deceleration * (r.width - 1),
+                               leadLimit: estimate.leadLimit * (r.width - 1),
+                               lag: held ? 0 : estimate.lag, at: now)
+        }
         if !wasLocked || !cursorHold.isLocked { lastAim = point }
         if !wasLocked && cursorHold.isLocked {
             presenter.setStatus("Target held. Open your palm to click here. The cursor stays held until you return to a clear pointing pose.")
@@ -268,7 +315,7 @@ public final class IntentEngine {
             case .armed:
                 presenter.setStatus("Armed for \(activeRoute.map { layout.displayName($0.displayID) } ?? "display"). Point to aim, then open your palm to click.")
             case .disarmed:
-                _ = executor.perform(.releaseWindow); filter.reset(); presenter.hideTarget()
+                _ = executor.perform(.releaseWindow); resetCursorFilters(); presenter.hideTarget()
                 cursorHold.reset()
                 _ = executor.perform(.clearSelection)
                 lastPoint = nil; lastAim = nil; dragAnchor = nil; dragAim = nil; dragScreen = nil
@@ -290,7 +337,7 @@ public final class IntentEngine {
                 stampAction()
             case .scrollEnded:
                 presenter.hideTarget()
-                filter.reset()
+                resetCursorFilters()
                 presenter.setStatus("Scroll ended. Point to aim again.")
             case .click, .selectWindow:
                 guard let target = lastPoint else {
@@ -329,7 +376,7 @@ public final class IntentEngine {
                 guard let target = lastPoint, let lastAim else {
                     presenter.setStatus("Point at a window before pinching."); continue
                 }
-                dragAnchor = anchor; dragAim = lastAim; dragScreen = target; filter.reset()
+                dragAnchor = anchor; dragAim = lastAim; dragScreen = target; resetCursorFilters()
                 cursorHold.reset()
                 if live, case .failed(let error) = executor.perform(.grabWindow(at: target)) { presenter.setStatus(error) }
                 else { presenter.setStatus(live ? "Window grabbed. Move your hand; open the pinch to drop." : "PREVIEW: grabbed target. Move your pinched hand to test the drag.") }
@@ -339,7 +386,12 @@ public final class IntentEngine {
                       let start = dragAnchor, let reference = dragAim, let screen = dragScreen,
                       let mappedStart = route.mapping.map(reference),
                       let mappedNow = route.mapping.map(Point(reference.x + anchor.x - start.x, reference.y + anchor.y - start.y)) else { continue }
-                let filtered = filter.update(Point(mappedNow.x - mappedStart.x, mappedNow.y - mappedStart.y), at: now)
+                let delta = Point(mappedNow.x - mappedStart.x, mappedNow.y - mappedStart.y)
+                let filtered: Point
+                switch smoothing {
+                case .legacy: filtered = legacyFilter.update(delta, at: now)
+                case .smooth: filtered = smoother.smooth(delta, aspect: r.height / r.width, at: now)
+                }
                 let target = layout.clamp(CGPoint(x: screen.x + filtered.x * r.width, y: screen.y + filtered.y * r.height))
                 presenter.showTarget(at: target, message: live ? "GRAB" : "PREVIEW GRAB", live: live)
                 if live {
@@ -349,7 +401,7 @@ public final class IntentEngine {
                 stampAction()
             case .release:
                 _ = executor.perform(.releaseWindow); dragAnchor = nil; dragAim = nil; dragScreen = nil
-                filter.reset(); presenter.hideTarget(); lastPoint = nil; lastAim = nil
+                resetCursorFilters(); presenter.hideTarget(); lastPoint = nil; lastAim = nil
             }
         }
     }

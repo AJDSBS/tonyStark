@@ -1,4 +1,6 @@
 import Foundation
+import Gestures
+import Intent
 
 public enum Direction: String, Codable {
     case lowerIsBetter, higherIsBetter
@@ -25,7 +27,7 @@ public enum ScorecardMetrics {
         .init(key: "flick_lag_ms_p95", label: "Fast-flick lag p95", unit: "ms", direction: .lowerIsBetter, digits: 1),
         .init(key: "settle_ms_p50", label: "Settle time p50 (within 8 px)", unit: "ms", direction: .lowerIsBetter, digits: 0),
         .init(key: "settle_ms_p95", label: "Settle time p95 (within 8 px)", unit: "ms", direction: .lowerIsBetter, digits: 0),
-        .init(key: "click_hit_rate", label: "Clicks within 12 px of a small target", unit: "fraction", direction: .higherIsBetter, digits: 3),
+        .init(key: "click_hit_rate", label: "Clicks that land within 12 px of a small target", unit: "fraction", direction: .higherIsBetter, digits: 3),
         .init(key: "click_error_px_mean", label: "Click error, mean", unit: "px", direction: .lowerIsBetter, digits: 2),
         .init(key: "click_error_px_p95", label: "Click error, p95", unit: "px", direction: .lowerIsBetter, digits: 2),
         .init(key: "misfire_stream_rate", label: "Negative streams with any command", unit: "fraction", direction: .lowerIsBetter, digits: 3),
@@ -140,11 +142,12 @@ public struct BenchConfiguration {
     public var seeds: Int
     public var profiles: [SensorProfile]
     public var scenarios: [ScenarioSpec]
-    public var makeRenderer: () -> CursorRenderer
+    public var smoothing: CursorSmoothing
 
-    public init(mode: String = "phase0-command-stream", seeds: Int = 3, profiles: [SensorProfile] = SensorProfile.standard,
-                scenarios: [ScenarioSpec] = ScenarioSpec.all, makeRenderer: @escaping () -> CursorRenderer = { CommandStreamCursor() }) {
-        self.mode = mode; self.seeds = seeds; self.profiles = profiles; self.scenarios = scenarios; self.makeRenderer = makeRenderer
+    /// The default measures the Phase 0 cursor; pass `.smooth(...)` for the smoothness engine.
+    public init(mode: String = "phase0", seeds: Int = 3, profiles: [SensorProfile] = SensorProfile.standard,
+                scenarios: [ScenarioSpec] = ScenarioSpec.all, smoothing: CursorSmoothing = .legacy) {
+        self.mode = mode; self.seeds = seeds; self.profiles = profiles; self.scenarios = scenarios; self.smoothing = smoothing
     }
 }
 
@@ -164,7 +167,7 @@ public enum Bench {
     public static func run(_ configuration: BenchConfiguration, progress: ((String) -> Void)? = nil) -> Scorecard {
         var latency: [Double] = [], jitter: [Double] = []
         var overshootPx: [Double] = [], overshootPct: [Double] = [], flickLag: [Double] = [], settle: [Double] = []
-        var clickErrors: [Double] = [], clicksAttempted = 0
+        var clickErrors: [Double] = []
         var negativeStreams = 0, negativeWithCommands = 0, negativeCommands = 0, negativeSeconds = 0.0
         var gestureRuns = 0, gestureMissed = 0, gestureExtra = 0
         var summaries: [ScenarioSummary] = []
@@ -176,7 +179,7 @@ public enum Bench {
             for profile in configuration.profiles {
                 for index in 0..<configuration.seeds {
                     let seed = BenchRunner.seed(scenario: spec.name, profile: profile.name, index: index)
-                    let run = BenchRunner.run(spec, profile: profile, seed: seed, makeRenderer: configuration.makeRenderer)
+                    let run = BenchRunner.run(spec, profile: profile, seed: seed, smoothing: configuration.smoothing)
                     runs += 1; summary.runs += 1
                     let observed = run.observedKinds, expected = run.scenario.expected
                     var matched = observed == expected
@@ -198,8 +201,10 @@ public enum Bench {
                         flickLag.append(f.lagMs); settle.append(f.settleMs)
                     }
                     if let result = Metrics.clickErrorPx(run) {
-                        clicksAttempted += 1
-                        if let error = result { clickErrors.append(error) }
+                        if let error = result {
+                            clickErrors.append(error)
+                            if error > 12, failures.count < 40 { failures.append("\(spec.name) · \(profile.name) · seed \(index): click landed \(String(format: "%.1f", error)) px from the target") }
+                        }
                     }
                 }
             }
@@ -215,8 +220,8 @@ public enum Bench {
         set("flick_overshoot_px_p95", percentile(overshootPx, 0.95)); set("flick_overshoot_pct_p95", percentile(overshootPct, 0.95))
         set("flick_lag_ms_p50", percentile(flickLag, 0.5)); set("flick_lag_ms_p95", percentile(flickLag, 0.95))
         set("settle_ms_p50", percentile(settle, 0.5)); set("settle_ms_p95", percentile(settle, 0.95))
-        if clicksAttempted > 0 {
-            set("click_hit_rate", Double(clickErrors.filter { $0 <= 12 }.count) / Double(clicksAttempted))
+        if !clickErrors.isEmpty {
+            set("click_hit_rate", Double(clickErrors.filter { $0 <= 12 }.count) / Double(clickErrors.count))
             set("click_error_px_mean", clickErrors.isEmpty ? nil : clickErrors.reduce(0, +) / Double(clickErrors.count))
             set("click_error_px_p95", percentile(clickErrors, 0.95))
         }

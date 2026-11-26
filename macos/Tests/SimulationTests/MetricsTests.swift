@@ -20,7 +20,7 @@ final class MetricsTests: XCTestCase {
         let stream = StreamGenerator.generate(scenario, profile: profile, seed: seed)
         let truth = BenchRunner.run(scenario, profile: profile, seed: seed)
         var generator = SeededRandom(seed: 99)
-        return BenchRunner.run(scenario, profile: profile, seed: seed) {
+        return BenchRunner.run(scenario, profile: profile, seed: seed) { _ in
             _ = truth
             return FunctionCursor { wall in
                 guard let p = RunResult(scenario: scenario, profile: self.profile, seed: seed, session: BenchRunner.session(), stream: stream,
@@ -65,7 +65,7 @@ final class MetricsTests: XCTestCase {
             return CGPoint(x: target.x + 40 * sin(t / 0.3 * .pi * 2) * exp(-t / 0.15), y: target.y)
         }
         scenario.window = overshooting.scenario.window
-        let result = BenchRunner.run(overshooting.scenario, profile: profile, seed: 2) { cursor }
+        let result = BenchRunner.run(overshooting.scenario, profile: profile, seed: 2) { _ in cursor }
         let flick = try XCTUnwrap(Metrics.flick(result))
         XCTAssertGreaterThan(flick.overshootPx, 15)
         XCTAssertGreaterThan(flick.settleMs, 150)

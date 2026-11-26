@@ -25,6 +25,14 @@ public final class CommandStreamCursor: CursorRenderer {
     public func position(at wall: Double) -> CGPoint? { last }
 }
 
+/// The smoothed cursor: the engine's latest aim sample carried forward to the instant the display refreshes.
+public final class TrackCursor: CursorRenderer {
+    private let engine: IntentEngine
+    public init(engine: IntentEngine) { self.engine = engine }
+    public func observe(_ command: TimedCommand) {}
+    public func position(at wall: Double) -> CGPoint? { engine.cursor(at: wall) }
+}
+
 public struct CursorSample {
     public let wall: Double
     public let position: CGPoint?
@@ -88,18 +96,22 @@ public enum BenchRunner {
         return hash
     }
 
-    public static func run(_ spec: ScenarioSpec, profile: SensorProfile, seed: UInt64,
-                           makeRenderer: () -> CursorRenderer = { CommandStreamCursor() }) -> RunResult {
+    /// `makeRenderer` replaces the cursor the smoothing mode implies, for tests that supply a known cursor.
+    public static func run(_ spec: ScenarioSpec, profile: SensorProfile, seed: UInt64, smoothing: CursorSmoothing = .legacy,
+                           makeRenderer: ((ReplayEngine) -> CursorRenderer)? = nil) -> RunResult {
         var random = SeededRandom(seed: seed).forked("scenario")
-        return run(spec.make(profile, &random), profile: profile, seed: seed, makeRenderer: makeRenderer)
+        return run(spec.make(profile, &random), profile: profile, seed: seed, smoothing: smoothing, makeRenderer: makeRenderer)
     }
 
-    public static func run(_ scenario: Scenario, profile: SensorProfile, seed: UInt64,
-                           makeRenderer: () -> CursorRenderer = { CommandStreamCursor() }) -> RunResult {
+    public static func run(_ scenario: Scenario, profile: SensorProfile, seed: UInt64, smoothing: CursorSmoothing = .legacy,
+                           makeRenderer: ((ReplayEngine) -> CursorRenderer)? = nil) -> RunResult {
         let stream = StreamGenerator.generate(scenario, profile: profile, seed: seed)
         let session = session()
-        let replay = ReplayEngine(session: session)
-        let renderer = makeRenderer()
+        let replay = ReplayEngine(session: session, smoothing: smoothing)
+        let renderer: CursorRenderer
+        if let makeRenderer { renderer = makeRenderer(replay) }
+        else if case .smooth = smoothing { renderer = TrackCursor(engine: replay.engine) }
+        else { renderer = CommandStreamCursor() }
         var cursor: [CursorSample] = []
         var seen = 0
         func drain() {

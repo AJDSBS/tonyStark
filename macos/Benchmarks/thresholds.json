@@ -1,0 +1,55 @@
+{
+  "metrics": {
+    "latency_p50_ms": {
+      "max": 20
+    },
+    "latency_p95_ms": {
+      "max": 40
+    },
+    "jitter_rms_px_mean": {
+      "max": 1
+    },
+    "jitter_rms_px_p95": {
+      "max": 1.5
+    },
+    "flick_overshoot_px_p95": {
+      "max": 30
+    },
+    "flick_overshoot_pct_p95": {
+      "max": 8
+    },
+    "flick_lag_ms_p50": {
+      "max": 50
+    },
+    "flick_lag_ms_p95": {
+      "max": 85
+    },
+    "settle_ms_p50": {
+      "max": 160
+    },
+    "settle_ms_p95": {
+      "max": 260
+    },
+    "click_hit_rate": {
+      "min": 0.98
+    },
+    "click_error_px_mean": {
+      "max": 4
+    },
+    "click_error_px_p95": {
+      "max": 9
+    },
+    "misfire_stream_rate": {
+      "max": 0
+    },
+    "misfires_per_minute": {
+      "max": 0
+    },
+    "missed_gesture_rate": {
+      "max": 0.055
+    },
+    "spurious_command_rate": {
+      "max": 0.025
+    }
+  }
+}
