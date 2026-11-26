@@ -239,6 +239,8 @@ final class WakeHardeningTests: XCTestCase {
 
     func testLearnedSpellingsWakeIt() {
         var m = KeywordMatcher()
+        XCTAssertEqual(m.match(words("charvis select all")), 0, "a Whisper spelling from the development seeds")
+        XCTAssertTrue(m.learned.isDisjoint(with: m.negatives))
         XCTAssertNil(m.match(words("chavez open notes")))
         m.learned = ["chavez"]
         XCTAssertEqual(m.match(words("chavez open notes")), 0)

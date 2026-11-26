@@ -49,9 +49,10 @@ public struct KeywordMatcher: Equatable, Sendable {
                                          "jared", "jarred", "garvis", "garvey", "harvis", "carvis", "parvis", "avis", "jervois", "darwin",
                                          "jarvie", "gervase", "elvis", "curves", "serves", "nerves", "starves", "carves", "jarful", "travels",
                                          "darvon", "jervey", "gervais", "jarvison", "larvis", "larva", "larvae"]
-    /// Recognizer spellings of "Jarvis" seen on the development seeds (faster-whisper small.en on
-    /// seeds 0, 4 and 5 of the synthetic corpus), accepted as the first word like `accepted`.
-    public var learned: Set<String> = []
+    /// Recognizer spellings of "Jarvis" that faster-whisper small.en produced on development seed 0
+    /// of the synthetic corpus and that no other rule here accepts, accepted as the first word like
+    /// `accepted`. None is an English word or a common name; `negatives` still wins over them.
+    public var learned: Set<String> = ["charvis", "jargis", "jargas", "jurtis", "jarus", "darkus"]
 
     public init() {}
 
