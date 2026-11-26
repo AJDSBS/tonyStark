@@ -1,0 +1,23 @@
+{
+  "id": "com.example.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "run": {
+    "executable": "run.sh",
+    "timeoutSeconds": 5
+  },
+  "commands": [
+    {
+      "id": "greet",
+      "title": "Say hello",
+      "symbol": "hand.wave",
+      "phrases": [
+        "say hello",
+        "greet me"
+      ],
+      "permissions": [
+        "notify"
+      ]
+    }
+  ]
+}
