@@ -12,6 +12,7 @@ var targets: [Target] = [
     .target(name: "Settings", dependencies: ["Gestures", "Intent"]),
     .target(name: "Onboarding", dependencies: ["Gestures", "Perception"]),
     .target(name: "Simulation", dependencies: ["Gestures", "Intent", "Onboarding", "Perception"]),
+    .target(name: "Updates"),
     .executableTarget(name: "ReplayTool", dependencies: ["Intent", "Perception"]),
     .executableTarget(name: "BenchTool", dependencies: ["Simulation"]),
     .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics"]),
@@ -20,19 +21,24 @@ var targets: [Target] = [
     .testTarget(name: "IntentTests", dependencies: ["Intent", "Gestures", "Perception"]),
     .testTarget(name: "OnboardingTests", dependencies: ["Onboarding", "Gestures", "Perception"]),
     .testTarget(name: "SimulationTests", dependencies: ["Simulation", "Onboarding", "Intent", "Gestures", "Perception"]),
-    .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"])
+    .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"]),
+    .testTarget(name: "UpdatesTests", dependencies: ["Updates"])
 ]
 var products: [Product] = [
     .executable(name: "tonystark-replay", targets: ["ReplayTool"]),
     .executable(name: "tonystark-bench", targets: ["BenchTool"])
 ]
 
+var dependencies: [Package.Dependency] = []
+
 #if os(macOS)
+dependencies.append(.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"))
 targets += [
     .target(name: "Actions", dependencies: ["Gestures", "Intent", "Perception"]),
     .target(name: "HUD", dependencies: ["Diagnostics", "Intent", "Perception"]),
     .executableTarget(name: "TonyStark", dependencies: [
-        "Actions", "Diagnostics", "Gestures", "HUD", "Intent", "Onboarding", "Perception", "Settings"
+        "Actions", "Diagnostics", "Gestures", "HUD", "Intent", "Onboarding", "Perception", "Settings", "Updates",
+        .product(name: "Sparkle", package: "Sparkle")
     ])
 ]
 products.append(.executable(name: "TonyStark", targets: ["TonyStark"]))
@@ -42,6 +48,7 @@ let package = Package(
     name: "TonyStark",
     platforms: [.macOS(.v14)],
     products: products,
+    dependencies: dependencies,
     targets: targets,
     swiftLanguageModes: [.v5]
 )
