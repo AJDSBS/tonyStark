@@ -234,6 +234,7 @@ cleanup
 echo "the face model is an optional resource, the hand model a required one"
 sandbox
 build
+rm -f "$APP/Contents/Resources/face_landmarker.task"
 run bash "$SANDBOX/macos/scripts/verify-app.sh" "$APP" --mode adhoc
 status_is 0
 has "$OUTPUT" "WARN  the face model is not bundled"
