@@ -11,7 +11,6 @@ public final class PluginDispatchingExecutor: CommandExecutor {
     public var onReport: ((PluginReport) -> Void)?
     public var maximumConcurrentPlugins = 4
 
-    private let queue = DispatchQueue(label: "tech.studyd.tonystark.plugins", qos: .utility, attributes: .concurrent)
     private let lock = NSLock()
     private var inFlight = 0
 
@@ -28,12 +27,15 @@ public final class PluginDispatchingExecutor: CommandExecutor {
         if !full { inFlight += 1 }
         lock.unlock()
         guard !full else { host.end(registered.pluginID); return .ignored }
-        queue.async { [self] in
+        let thread = Thread { [self] in
             let report = host.execute(id, argument: argument)
             host.end(registered.pluginID)
             lock.lock(); inFlight -= 1; lock.unlock()
             onReport?(report)
         }
+        thread.name = "tech.studyd.tonystark.plugin"
+        thread.qualityOfService = .utility
+        thread.start()
         return .done
     }
 

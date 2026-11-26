@@ -6,6 +6,11 @@ import Foundation
 public enum PluginProcess {
     public static let outputLimit = 256 * 1024
 
+    /// Held from creating a plugin's pipes until its stdin is closed. A child started in that window can inherit the write end of
+    /// another plugin's stdin (Foundation on Linux does not close descriptors in the child), and that plugin would then never see
+    /// end of input for as long as the child lives. Starting one process at a time rules the leak out.
+    private static let spawnLock = NSLock()
+
     /// The only variables a plugin sees. Everything else in the app's environment, tokens and keys included, is dropped.
     public static func scrubbedEnvironment(home: URL) -> [String: String] {
         ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": home.path, "TMPDIR": NSTemporaryDirectory(), "LANG": "en_US.UTF-8", "TONYSTARK_PLUGIN_PROTOCOL": "\(PluginInvocation.currentProtocol)"]
@@ -34,6 +39,11 @@ public enum PluginProcess {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { return .failure(.launchFailed("the executable is missing or not executable")) }
         guard let request = try? JSONEncoder().encode(invocation) else { return .failure(.launchFailed("could not encode the request")) }
 
+        spawnLock.lock()
+        var spawnLocked = true
+        func unlockSpawn() { if spawnLocked { spawnLocked = false; spawnLock.unlock() } }
+        defer { unlockSpawn() }
+
         let process = Process()
         process.executableURL = executable
         process.arguments = launch.arguments ?? []
@@ -57,6 +67,7 @@ public enum PluginProcess {
         }
         try? input.fileHandleForWriting.write(contentsOf: request)
         try? input.fileHandleForWriting.close()
+        unlockSpawn()
 
         var timedOut = false
         if finished.wait(timeout: .now() + launch.timeout) == .timedOut {

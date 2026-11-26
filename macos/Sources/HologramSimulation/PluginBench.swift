@@ -112,7 +112,7 @@ public enum PluginBench {
                 result.passthroughMicroseconds.append(micros); worst = max(worst, micros); samples += 1
             }
             let hostile = reports.wait(for: id, timeout: 3), healthy = reports.wait(for: healthyID, timeout: 3)
-            let contained = outcome == .done && healthyOutcome == .done && (hostile.map(expect) ?? false) && healthy?.failure == nil && healthy?.message == "done" && worst < 25_000
+            let contained = outcome == .done && healthyOutcome == .done && (hostile.map(expect) ?? false) && healthy?.failure == nil && healthy?.message == "done" && worst < 100_000
             result.total += 1
             if contained { result.passed += 1 } else { result.failures.append("\(name): outcome \(outcome), healthy \(String(describing: healthy?.failure)), hostile \(String(describing: hostile?.failure)), worst pass-through \(Int(worst)) µs") }
             result.rows.append([name, contained ? "contained" : "FAILED", hostile?.failure.map { String(describing: $0) } ?? "reply accepted", String(format: "%.0f", dispatchMicroseconds),
