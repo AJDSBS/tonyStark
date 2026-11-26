@@ -96,6 +96,9 @@ struct SpatialRoom {
     /// Where the fingertip is relative to the sighting eye while the user works the air trackpad, instead of on the line toward `aim`.
     var handFromEye: Vec3?
     var faceVisible = true
+    /// Amplitude, in millimetres across the screen, of a slow sway of the aim at 0.8 Hz. It keeps the hand from holding still long
+    /// enough for the engine's two-second target lock to freeze the cursor, which would hide what a test wants to see.
+    var wobbleMM = 0.0
     private var lastFace = -1.0
 
     init(scene: SpatialScene, seed: UInt64, start: Double = StreamGenerator.epoch) {
@@ -162,8 +165,9 @@ struct SpatialRoom {
         time += 1.0 / 30
         let (ran, face) = self.face(at: time)
         var hands: [TrackedHand] = []
-        if let pose, let target = aim {
+        if let pose, let aim {
             let eye = self.eye
+            let target = aim + Vec3(wobbleMM * sin(2 * .pi * 0.8 * time), 0, 0)
             let tip = handFromEye.map { eye + $0 } ?? lineTip(toward: target)
             if let hand = sensor.observeHand(tip: tip, direction: (target - eye).normalized, user: user, pose: pose) { hands = [hand] }
         }

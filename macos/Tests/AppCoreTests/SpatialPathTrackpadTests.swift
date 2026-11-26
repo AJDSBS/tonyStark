@@ -62,6 +62,7 @@ final class SpatialPathTrackpadTests: XCTestCase {
         let jumpOutput = largestStep(samples, from: change, length: 0.5, of: \.output)
         let unhandled = offsets.first { $0.time >= change }?.points ?? 0
         print("spatial-path trackpad hold error mean \(Int(meanHeld)) max \(Int(held.max() ?? 0)) points; switch back to ray: largest step in 0.5 s after the change \(Int(jumpCursor)) points on the cursor, \(Int(jumpOutput)) on the pointer's output (\(Int(before)) before), a jump of \(Int(unhandled)) points absorbed by the handoff")
+        XCTAssertGreaterThan(unhandled, 200, "the two pointing models should disagree enough for the handoff to matter")
         XCTAssertLessThan(jumpCursor, 150, "the cursor jumped when the pointer went from the trackpad back to the ray")
         XCTAssertLessThan(jumpOutput, 150)
 
