@@ -75,3 +75,30 @@ Setup time is counted with and without the two system permission dialogs, whose 
 - **Real lighting statistics.** The luma analysis is tested on synthetic images; the camera layer's measurement is covered only by the macOS build.
 - **The onboarding screens.** The controller that decides each step is simulated; the windows that would show it are not part of this change.
 - **Misfires per hour on a real desk.** The rate comes from the scenarios the simulation plays; a behavior nobody thought to script is not counted.
+
+# Spatial scorecard
+
+```sh
+swift build -c release --product tonystark-bench
+.build/release/tonystark-bench --suite spatial --seeds 6 --out bench-results --spatial-thresholds Benchmarks/thresholds-spatial.json
+```
+
+`--suite` picks `hand` (the default, everything above), `spatial`, or `all`. The spatial suite writes `spatial.json` and `spatial.md` and exits 1 when a metric breaks `thresholds-spatial.json`; `--noise noisy` doubles the tracker error, and `--scene SUBSTRING` runs one scene. With `--suite all` the hand suite keeps `--thresholds` and the spatial one reads `--spatial-thresholds`.
+
+## What is simulated
+
+Each scene places screens and a camera in a room, in millimetres: a 13-inch laptop whose user moves their chair, a 10-inch notebook held close, a laptop beside a 27-inch monitor, a sweep from 30 to 80 cm, three 24-inch monitors with a webcam on the middle one, the same with the webcam knocked after calibration, a face that disappears while the user aims, a 120-inch projector across a room, a 65-inch TV from the sofa, and a user standing at the distance where pointing switches to the air trackpad. Each run draws a person (iris 11.7 ± 0.45 mm, interocular distance, hand size, glasses, which eye they sight with, reach) and a camera field of view between 62° and 74°, which the software does not know. It then renders what the face and hand trackers would report, frame by frame, with landmark jitter, slow iris-radius bias, dropped and occluded frames, aiming error and outliers. The user runs the calibration session as the app would, then aims at random targets, moves, wanders and makes spot checks. Pointing error is the angle at the eye between where the cursor is and where the person meant, measured on holds after the Phase 1 cursor smoother. "Phase 0 four-point mapping" is the 2D homography from the same calibration's samples, which is what the app used before.
+
+## Metrics
+
+Pointing, calibration success and residual, outlier handling, mode changes against what each scene's script calls for, the cursor jump a user sees at a mode change, how far the HUD's visual angle is from its design angle with viewing-angle sizing and with a fixed point size, how often the app would ask to recalibrate, and what face tracking costs the hand. The last set comes from a scheduling model of the shared inference worker, with hand and face inference times that are inputs, not measurements.
+
+## What this cannot prove
+
+- **Real eyes and real fingertips.** The trackers are modelled, not run. The 3D fingertip in particular comes from fitting MediaPipe's world landmarks to its image landmarks, whose real depth error is a guess here.
+- **Real fields of view.** Mac cameras do not report one; 68° is assumed and the calibration's depth scale absorbs the difference. A camera outside 62° to 74° is not covered.
+- **Lens distortion, rolling shutter, and real light on the iris.** None is modelled.
+- **How people actually point.** Synthetic users aim at the target from their sighting eye with a Gaussian error and occasional misses. Some people point from the shoulder or the wrist instead, which is a different ray.
+- **The calibration UI.** The session's state machine runs; nothing draws its targets.
+- **Inference cost on a Mac.** The latency metrics use assumed costs (hand 9 ms, face 6 ms per frame, more on the slow profile). On a 2-core Linux CPU the real face model took 9.5 ms and the hand model 40 ms on a 640 × 480 frame with no hand in it.
+

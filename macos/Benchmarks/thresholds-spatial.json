@@ -1,0 +1,61 @@
+{
+  "metrics": {
+    "pointing_error_deg_p50": {
+      "max": 0.8
+    },
+    "pointing_error_deg_p95": {
+      "max": 4.5
+    },
+    "pointing_error_px_p95": {
+      "max": 240
+    },
+    "pointing_error_deg_p50_after_move": {
+      "max": 0.8
+    },
+    "pointing_error_deg_p95_after_move": {
+      "max": 4.5
+    },
+    "face_lost_error_deg_p50": {
+      "max": 0.8
+    },
+    "aim_coverage": {
+      "min": 0.88
+    },
+    "calibration_success_rate": {
+      "min": 0.95
+    },
+    "calibration_residual_deg_p50": {
+      "max": 0.9
+    },
+    "outlier_recall": {
+      "min": 0.75
+    },
+    "false_rejection_rate": {
+      "max": 0.04
+    },
+    "mode_flicker_extra_changes": {
+      "max": 3
+    },
+    "mode_runs_mismatched": {
+      "max": 0.05
+    },
+    "transition_jump_px_p95": {
+      "max": 150
+    },
+    "hud_angle_error_pct_p95": {
+      "max": 75
+    },
+    "recalibration_false_positive_rate": {
+      "max": 0.15
+    },
+    "face_latency_added_ms_p50": {
+      "max": 2
+    },
+    "face_latency_added_ms_p95": {
+      "max": 7
+    },
+    "face_rate_hz_min": {
+      "min": 9
+    }
+  }
+}
