@@ -1,0 +1,68 @@
+#!/bin/bash
+# Test double for codesign. It records what it was asked to sign and answers later queries from that record.
+echo "codesign $*" >> "$SHIM_LOG"
+key() { printf '%s' "$1" | cksum | tr -d ' '; }
+args=("$@")
+last="${args[${#args[@]}-1]}"
+verify=0; detail=0; reqs=0; ents=0
+sign=""; entitlements=""; requirements=""; options=""; timestamp=0
+i=0
+while [ $i -lt ${#args[@]} ]; do
+  case "${args[$i]}" in
+    --verify) verify=1 ;;
+    -dvvv|-dv|-dvv) detail=1 ;;
+    -r-) reqs=1 ;;
+    --entitlements) if [ "${args[$((i+1))]}" = ":-" ]; then ents=1; else entitlements="${args[$((i+1))]}"; fi; i=$((i+1)) ;;
+    --sign) sign="${args[$((i+1))]}"; i=$((i+1)) ;;
+    --requirements) requirements="${args[$((i+1))]}"; i=$((i+1)) ;;
+    --options) options="${args[$((i+1))]}"; i=$((i+1)) ;;
+    --keychain) i=$((i+1)) ;;
+    --timestamp) timestamp=1 ;;
+  esac
+  i=$((i+1))
+done
+state="$SHIM_STATE/$(key "$last")"
+if [ "$verify" = 1 ]; then
+  [ -f "$state" ] && [ -z "${SHIM_BREAK_VERIFY:-}" ] && exit 0
+  echo "$last: code object is not signed at all" >&2
+  exit 1
+fi
+if [ -n "$sign" ]; then
+  [ -e "$last" ] || { echo "$last: No such file" >&2; exit 1; }
+  {
+    echo "sign='$sign'"
+    echo "options='$options'"
+    echo "timestamp=$timestamp"
+    echo "requirements='${requirements#=designated => }'"
+    if [ -n "$entitlements" ]; then echo "entitlements='$entitlements'"; cp "$entitlements" "$state.ents"; fi
+  } > "$state"
+  exit 0
+fi
+[ -f "$state" ] || { echo "$last: code object is not signed at all" >&2; exit 1; }
+# shellcheck disable=SC1090
+. "$state"
+team=$(printf '%s' "$sign" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')
+if [ "$detail" = 1 ]; then
+  {
+    echo "Executable=$last"
+    echo "Identifier=${SHIM_IDENTIFIER:-tech.studyd.tonystark.gestures}"
+    if [ "$options" = runtime ]; then echo "CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1"; else echo "CodeDirectory v=20400 size=1 flags=0x2(adhoc) hashes=1"; fi
+    [ "$sign" = "-" ] && echo "Signature=adhoc"
+    case "$sign" in "Developer ID Application"*) echo "Authority=$sign" ;; "-") ;; *) echo "Authority=$sign" ;; esac
+    [ "$timestamp" = 1 ] && echo "Timestamp=Nov 26, 2026 at 12:00:00"
+    if [ -n "$team" ]; then echo "TeamIdentifier=$team"; else echo "TeamIdentifier=not set"; fi
+  } >&2
+  exit 0
+fi
+if [ "$reqs" = 1 ]; then
+  echo "Executable=$last" >&2
+  if [ -n "${SHIM_DR_OVERRIDE:-}" ]; then echo "designated => $SHIM_DR_OVERRIDE"
+  elif [ -n "$requirements" ]; then echo "designated => $requirements"
+  else echo 'designated => cdhash H"0123456789abcdef0123456789abcdef01234567"'; fi
+  exit 0
+fi
+if [ "$ents" = 1 ]; then
+  [ -f "$state.ents" ] && cat "$state.ents"
+  exit 0
+fi
+exit 0

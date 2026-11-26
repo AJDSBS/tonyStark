@@ -1,0 +1,6 @@
+#!/bin/bash
+echo "hdiutil $*" >> "$SHIM_LOG"
+args=("$@")
+out="${args[${#args[@]}-1]}"
+case " $* " in *" APFS "*) [ -z "${SHIM_HDIUTIL_FAIL_APFS:-}" ] || exit 1 ;; esac
+printf 'FAKE DISK IMAGE\n' > "$out"

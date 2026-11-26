@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "spctl $*" >> "$SHIM_LOG"
+[ -z "${SHIM_SPCTL_FAIL:-}" ]

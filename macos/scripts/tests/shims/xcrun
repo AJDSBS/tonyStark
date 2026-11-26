@@ -1,0 +1,13 @@
+#!/bin/bash
+echo "xcrun $*" >> "$SHIM_LOG"
+key() { printf '%s' "$1" | cksum | tr -d ' '; }
+case "$1 $2" in
+  "notarytool submit")
+    printf '{"id":"11111111-2222","status":"%s","message":"test"}\n' "${SHIM_NOTARY_STATUS:-Accepted}"
+    [ -z "${SHIM_NOTARY_FAIL:-}" ] || { echo "network down" >&2; exit 1; }
+    ;;
+  "notarytool log") echo '{"issues":[{"message":"test issue"}]}' ;;
+  "stapler staple") touch "$SHIM_STATE/$(key "$3").stapled" ;;
+  "stapler validate") [ -f "$SHIM_STATE/$(key "$3").stapled" ] ;;
+  *) echo "xcrun shim: unhandled $*" >&2; exit 2 ;;
+esac
