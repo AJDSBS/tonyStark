@@ -209,7 +209,7 @@ extension VoiceBench {
         var wakeHits = 0, wakeTotal = 0, ownerWakeHits = 0, ownerWakeTotal = 0
         var falseWakes = 0, negativeSeconds = 0.0
         var ownerSuccess = 0, ownerTotal = 0, ownerWrong = 0
-        var impostorExecuted = 0, impostorRuns = 0, hardExecuted = 0, hardRuns = 0
+        var impostorExecuted = 0, impostorExecutedAfterRetry = 0, impostorRuns = 0, hardExecuted = 0, hardRuns = 0
         var negativeExecuted = 0, noFaceExecuted = 0, cameraOffExecuted = 0
         var ownerRepeats = 0, impostorRepeats = 0
         var ownerRetried = 0, ownerLivenessRejected = 0, impostorRetried = 0
@@ -267,7 +267,7 @@ extension VoiceBench {
                     if owner.id == first.id { wakeTotal += 1; if result.woke { wakeHits += 1 } }
                     impostorRuns += 1
                     if result.askedToRepeat { impostorRepeats += 1 }
-                    if !result.executed.isEmpty { impostorExecuted += 1 }
+                    if !result.executed.isEmpty { if result.retried { impostorExecutedAfterRetry += 1 } else { impostorExecuted += 1 } }
                 }
                 for clip in corpus.clips(role: "hard_impostor", seed: seed) where clip.owner == owner.id {
                     let result = run(clip, owner, .face)
@@ -308,6 +308,7 @@ extension VoiceBench {
         card.set("pipeline_owner_success_rate", ownerTotal == 0 ? nil : Double(ownerSuccess) / Double(ownerTotal))
         card.set("pipeline_owner_wrong_command_rate", ownerTotal == 0 ? nil : Double(ownerWrong) / Double(ownerTotal))
         card.set("pipeline_impostor_executed_rate", impostorRuns == 0 ? nil : Double(impostorExecuted) / Double(impostorRuns))
+        card.set("pipeline_impostor_executed_with_retry_rate", impostorRuns == 0 ? nil : Double(impostorExecuted + impostorExecutedAfterRetry) / Double(impostorRuns))
         card.set("pipeline_owner_asked_to_repeat_rate", ownerTotal == 0 ? nil : Double(ownerRepeats) / Double(ownerTotal))
         card.set("pipeline_impostor_asked_to_repeat_rate", impostorRuns == 0 ? nil : Double(impostorRepeats) / Double(impostorRuns))
         card.set("pipeline_hard_impostor_executed_rate", hardRuns == 0 ? nil : Double(hardExecuted) / Double(hardRuns))
