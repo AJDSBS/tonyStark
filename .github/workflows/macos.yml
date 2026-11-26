@@ -37,10 +37,31 @@ jobs:
         run: |
           .build/release/tonystark-bench --suite hologram --seeds 6 --out bench-results --quiet \
             --hologram-thresholds Benchmarks/thresholds-hologram.json
+      - name: Voice corpus cache
+        uses: actions/cache@v4
+        with:
+          path: macos/.build/voice-work
+          key: voice-corpus-s1-${{ hashFiles('macos/scripts/voice/generate-corpus.py', 'macos/scripts/voice/eval-ecapa.py', 'macos/scripts/voice/requirements-*.txt') }}
+      - name: Voice scorecard
+        # Held-out seed 1 of the synthetic corpus, real ECAPA embeddings on CPU. Generated once per script change, then cached.
+        run: |
+          work=.build/voice-work
+          if [ ! -f $work/embeddings.json ]; then
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv python3-dev g++ espeak-ng > /dev/null
+            python3 -m venv $work/venv
+            $work/venv/bin/pip install -q -r scripts/voice/requirements-corpus.txt
+            TONYSTARK_VOICE_CACHE=$work/cache $work/venv/bin/python scripts/voice/generate-corpus.py --out $work/corpus --seeds 1
+            $work/venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
+            $work/venv/bin/pip install -q -r scripts/voice/requirements-offline.txt
+            TONYSTARK_VOICE_CACHE=$work/cache $work/venv/bin/python scripts/voice/eval-ecapa.py --corpus $work/corpus --out $work/embeddings.json
+            rm -rf $work/venv
+          fi
+          .build/release/tonystark-bench --suite voice --corpus $work/corpus --embeddings $work/embeddings.json \
+            --out bench-results --quiet --thresholds Benchmarks/thresholds-voice.json
       - name: Show scorecards
         if: always()
         run: |
-          for f in scorecard universal spatial stark hologram; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
+          for f in scorecard universal spatial stark hologram voice; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

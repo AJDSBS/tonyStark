@@ -79,6 +79,7 @@ public struct RunResult {
             case .dismiss: name = "dismiss"
             case .switchSpace(let direction): name = "switchSpace.\(direction.rawValue)"
             case .plugin(let id, _): name = "plugin.\(id)"
+            case .spoken: name = "spoken"
             case .releaseWindow, .clearSelection: continue
             }
             if out.last == name, ["moveCursor", "scroll", "drag", "zoom", "rotate"].contains(name) { continue }

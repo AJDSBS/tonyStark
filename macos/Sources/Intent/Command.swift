@@ -20,6 +20,7 @@ import Foundation
 /// | Open palm pushed at the camera            | `dismiss`                                  |
 /// | Flat hand swept sideways                  | `switchSpace`                              |
 /// | A plugin's command, from the radial menu  | `plugin`                                   |
+/// | Owner's voice ("Jarvis, …"), see Voice    | `spoken`, and `scroll`, `click`, `missionControl` |
 public enum Command: Equatable {
     case moveCursor(CGPoint)
     case scroll(Int32, at: CGPoint)
@@ -44,6 +45,7 @@ public enum Command: Equatable {
     case switchSpace(SpaceDirection)
     /// Runs a command a plugin registered; the Plugins module executes it.
     case plugin(id: String, argument: String?)
+    case spoken(SpokenCommand)
 }
 
 public enum SpaceDirection: String, Equatable, Codable, Sendable { case left, right }

@@ -61,6 +61,8 @@ public final class DesktopActions: CommandExecutor {
             if let reason = control.switchSpace(direction) { return .failed(reason) }
         case .plugin:
             return .failed("Not available yet.")
+        case .spoken(let spoken):
+            return control.perform(spoken)
         }
         return .done
     }

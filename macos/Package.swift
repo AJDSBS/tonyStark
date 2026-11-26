@@ -19,8 +19,10 @@ var targets: [Target] = [
     .target(name: "StarkSimulation", dependencies: ["Gestures", "Intent", "Perception", "Simulation", "Spatial"]),
     .target(name: "HologramSimulation", dependencies: ["Gestures", "Hologram", "Intent", "Perception", "Plugins", "Simulation", "Spatial"]),
     .target(name: "Updates"),
+    .target(name: "Voice", dependencies: ["Diagnostics", "Intent", "Perception"], exclude: ["README.md", "LICENSING.md"]),
+    .target(name: "VoiceSimulation", dependencies: ["Intent", "Perception", "Simulation", "Voice"]),
     .executableTarget(name: "ReplayTool", dependencies: ["Intent", "Perception"]),
-    .executableTarget(name: "BenchTool", dependencies: ["Simulation", "SpatialSimulation", "StarkSimulation", "HologramSimulation"]),
+    .executableTarget(name: "BenchTool", dependencies: ["Simulation", "SpatialSimulation", "StarkSimulation", "HologramSimulation", "VoiceSimulation"]),
     .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics"]),
     .testTarget(name: "PerceptionTests", dependencies: ["Perception", "Gestures"]),
     .testTarget(name: "GesturesTests", dependencies: ["Gestures", "Perception"]),
@@ -33,7 +35,8 @@ var targets: [Target] = [
     .testTarget(name: "HologramTests", dependencies: ["Hologram", "HologramSimulation", "Intent", "Spatial", "Perception"]),
     .testTarget(name: "PluginsTests", dependencies: ["Plugins", "HologramSimulation", "Intent", "Gestures"]),
     .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"]),
-    .testTarget(name: "UpdatesTests", dependencies: ["Updates"])
+    .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
+    .testTarget(name: "VoiceTests", dependencies: ["Voice", "VoiceSimulation", "Intent", "Perception"])
 ]
 var products: [Product] = [
     .executable(name: "tonystark-replay", targets: ["ReplayTool"]),
@@ -44,13 +47,17 @@ var dependencies: [Package.Dependency] = []
 
 #if os(macOS)
 dependencies.append(.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"))
+dependencies.append(.package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "1.1.1"))
 targets += [
     .target(name: "Actions", dependencies: ["Gestures", "Intent", "Perception"]),
     .target(name: "HUD", dependencies: ["Diagnostics", "Intent", "Perception"]),
     .target(name: "HologramUI", dependencies: ["Diagnostics", "Hologram", "Intent", "Perception", "Spatial"]),
     .testTarget(name: "HologramUITests", dependencies: ["HologramUI", "Hologram", "Intent"]),
+    .target(name: "VoiceMac", dependencies: [
+        "Actions", "Diagnostics", "Intent", "Perception", "Voice", .product(name: "WhisperKit", package: "WhisperKit")
+    ]),
     .executableTarget(name: "TonyStark", dependencies: [
-        "Actions", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates",
+        "Actions", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates", "VoiceMac",
         .product(name: "Sparkle", package: "Sparkle")
     ])
 ]

@@ -7,6 +7,7 @@ import Simulation
 import HologramSimulation
 import SpatialSimulation
 import StarkSimulation
+import VoiceSimulation
 
 // Usage: tonystark-bench [--seeds N] [--mode NAME] [--out DIR] [--thresholds FILE] [--baseline FILE]
 //                        [--smoothing legacy|smooth] [--tune key=value,...] [--profiles ideal|noisy] [--scenario SUBSTRING] [--quiet]
@@ -76,6 +77,12 @@ case "noisy": configuration.profiles = SensorProfile.standard.map { var p = $0; 
 default: break
 }
 if let filter { configuration.scenarios = ScenarioSpec.all.filter { $0.name.contains(filter) } }
+
+// --suite hand|voice|all (default hand). voice: see VoiceBenchCommand for its options; all runs voice, then hand.
+if let suite = option("--suite"), suite == "voice" || suite == "all" {
+    let passed = VoiceBenchCommand.run(arguments: arguments, output: outDirectory, quiet: quiet)
+    if suite == "voice" || !passed { exit(passed ? 0 : 1) }
+}
 
 if arguments.contains("--universal") {
     // --universal [--seeds N] [--users N] [--ambient-hours H] [--out DIR] [--thresholds FILE]
