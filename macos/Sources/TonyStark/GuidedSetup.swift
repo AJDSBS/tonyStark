@@ -20,6 +20,9 @@ final class GuidedSetupWindow {
     private let hold = NSProgressIndicator()
     private let skipButton = NSButton(title: "Skip", target: nil, action: nil)
     private let cancelButton = NSButton(title: "Cancel setup", target: nil, action: nil)
+    private var messageToken = 0
+    /// True while the card shows a setup step, false while it shows a short message that fades by itself.
+    private(set) var showsSteps = false
 
     init(app: AppDelegate) {
         self.app = app
@@ -70,10 +73,30 @@ final class GuidedSetupWindow {
         hold.doubleValue = holdValue ?? 0
         skipButton.isHidden = skipTitle == nil
         skipButton.title = skipTitle ?? "Skip"
+        progress.isHidden = false
+        cancelButton.isHidden = false
+        showsSteps = true
+        messageToken += 1
         panel.orderFrontRegardless()
     }
 
-    func hide() { panel.orderOut(nil) }
+    /// A result the person needs to read (screens placed, the aim check, a recalibration hint), shown for `seconds` and then removed.
+    func showMessage(title: String, detail: String, seconds: Double = 10) {
+        titleLabel.stringValue = title
+        detailLabel.stringValue = detail
+        noteLabel.isHidden = true; progress.isHidden = true; hold.isHidden = true
+        skipButton.isHidden = true; cancelButton.isHidden = true
+        showsSteps = false
+        messageToken += 1
+        let token = messageToken
+        panel.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.messageToken == token else { return }
+            self.hide()
+        }
+    }
+
+    func hide() { panel.orderOut(nil); showsSteps = false }
 }
 
 /// First-run setup, "where are your screens", the pointing choice and the aim check. The guided flow replaces the four-target
@@ -128,14 +151,23 @@ extension AppDelegate {
         session.cameraRunning = { [unowned self] in self.running && self.cameraReady }
         session.voiceConfirmation = voice.confirmation
         session.onChange = { [weak self] in self?.sessionChanged() }
-        session.onOnboardingFinished = { [weak self] _ in
+        session.onRecalibrationNeeded = { [weak self] hint in self?.flash("Aim may be off", hint) }
+        session.onOnboardingFinished = { [weak self] result in
             guard let self else { return }
+            self.interaction = result.profile
             self.saved = self.calibrationStore.load()
             self.previewConfirmed = true
             self.restoreCalibration()
             self.setup.liveToggle.state = .on
             self.changeLive()
         }
+    }
+
+    /// Says something the person must read, on the card and in the status line (the controller window may be hidden).
+    func flash(_ title: String, _ detail: String) {
+        statusLabel.stringValue = detail
+        guard !guided.showsSteps else { return }
+        guided.showMessage(title: title, detail: detail)
     }
 
     /// Tells the session which camera serves the pointer and loads the saved screen model for it.
@@ -166,6 +198,7 @@ extension AppDelegate {
             return
         }
         pause()
+        accessibilityRequested = false
         if !running { startCameras() }
         syncSessionCamera()
         setup.window.orderOut(nil)
@@ -174,6 +207,7 @@ extension AppDelegate {
 
     @objc func chooseScreenCalibration() {
         guard running, cameraReady else { statusLabel.stringValue = "Start the camera before placing your screens."; return }
+        resumeLiveAfterSetup = liveEnabled
         pause()
         syncSessionCamera()
         session.setPreference(.spatial)
@@ -184,8 +218,14 @@ extension AppDelegate {
     }
 
     @objc func skipGuidedStep() {
-        if session.stage == .onboarding { session.skipPractice(now: MonotonicClock.now()) }
-        else { session.screenCalibration?.skipTarget() }
+        if session.stage == .onboarding {
+            if session.onboarding?.step == .permissions { requestAccessibility() }
+            else { session.skipPractice(now: MonotonicClock.now()) }
+            return
+        }
+        guard let calibration = session.screenCalibration else { return }
+        if case .failed = calibration.phase { _ = session.beginScreenCalibration(now: MonotonicClock.now()) }
+        else { calibration.skipTarget() }
     }
 
     @objc func cancelGuidedSetup() {
@@ -202,11 +242,20 @@ extension AppDelegate {
             statusLabel.stringValue = "Place your screens first (Setup, Where are your screens…)."
             return
         }
+        aimCheckActive = true
         overlay.show(at: CGPoint(x: bounds.midX, y: bounds.midY), message: "AIM CHECK · POINT HERE", live: false)
-        statusLabel.stringValue = "Point at the target and hold still."
+        flash("Check my aim", "Point at the target in the middle of the screen and hold still.")
         session.beginAimCheck(displayID: display) { [weak self] degrees in
-            self?.overlay.hide()
-            self?.statusLabel.stringValue = String(format: "Aim check: %.1f° from the target.", degrees)
+            guard let self, self.aimCheckActive else { return }
+            self.aimCheckActive = false
+            self.overlay.hide()
+            self.flash("Aim check", String(format: "Your pointing is %.1f° from the target.", degrees))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self, self.aimCheckActive else { return }
+            self.aimCheckActive = false
+            self.overlay.hide()
+            self.flash("Aim check", "No reading. Point at the target with one finger and hold still, then try again.")
         }
     }
 
@@ -226,19 +275,40 @@ extension AppDelegate {
         case .onboarding:
             guard let onboarding = session.onboarding else { return }
             let prompt = onboarding.prompt
+            if onboarding.step == .permissions, !accessibilityRequested, !control.isTrusted {
+                accessibilityRequested = true
+                requestAccessibility()
+            }
+            let skipTitle: String? = onboarding.step == .practice ? "Skip practice" : onboarding.step == .permissions ? "Open Accessibility settings" : nil
             guided.show(title: prompt.title, detail: prompt.detail, note: onboarding.hints.last ?? onboarding.lightingAdvice,
-                        progress: prompt.progress, hold: nil, skipTitle: onboarding.step == .practice ? "Skip practice" : nil)
+                        progress: prompt.progress, hold: nil, skipTitle: skipTitle)
             drawTarget(prompt.target.flatMap { target in selectedDisplayID.map { (displayID: $0, position: target) } }, caption: prompt.title.uppercased())
         case .screenCalibration:
             guard let calibration = session.screenCalibration else { return }
             guided.show(title: "Where are your screens", detail: calibration.instruction, note: calibration.hint,
-                        progress: calibration.progress, hold: calibration.holdProgress, skipTitle: "Skip this target")
+                        progress: calibration.progress, hold: calibration.holdProgress, skipTitle: skipTitle(for: calibration.phase))
             drawTarget(calibration.target, caption: "POINT HERE")
         case .idle:
-            if guided.isVisible { guided.hide(); overlay.hide() }
+            if guided.showsSteps {
+                guided.hide(); overlay.hide()
+                if resumeLiveAfterSetup { resumeLiveAfterSetup = false; setup.liveToggle.state = .on; changeLive() }
+            }
         }
-        if let message = session.notice ?? session.recalibrationHint { statusLabel.stringValue = message }
+        if let hint = session.recalibrationHint {
+            statusLabel.stringValue = hint
+        } else if let notice = session.notice, notice != lastNotice {
+            lastNotice = notice
+            flash("Tony Stark", notice)
+        }
         restoreCalibration()
+    }
+
+    private func skipTitle(for phase: ScreenCalibrationSession.Phase) -> String? {
+        switch phase {
+        case .pointing: return "Skip this target"
+        case .failed: return "Try again"
+        default: return nil
+        }
     }
 
     private func drawTarget(_ target: (displayID: UInt32, position: Point)?, caption: String) {

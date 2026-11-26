@@ -179,7 +179,10 @@ final class VoiceMenu: NSObject, NSMenuDelegate {
     // MARK: HUD
 
     private func show(_ status: VoiceController.Status) {
-        guard status != .off else { return }
+        guard status != .off else {
+            if pending { pending = false; keys.disable() }
+            return
+        }
         self.status().stringValue = "Voice · " + String(statusLine.dropFirst("Voice: ".count))
     }
 
@@ -192,7 +195,7 @@ final class VoiceMenu: NSObject, NSMenuDelegate {
         case .confirmationRequested:
             pending = true
             keys.enable()
-            text = "Needs confirm: “\(heard)”. Return confirms, Esc declines (keyboard stand-in; the confirm gesture is not wired yet)."
+            text = "Needs confirm: “\(heard)”. Open palm confirms, fist declines (or Return / Esc)."
         case .state(let state):
             if case .confirming = state { return }
             if pending { pending = false; keys.disable() }

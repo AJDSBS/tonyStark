@@ -36,6 +36,10 @@ public final class AppSession {
 
     public let engine: IntentEngine
     public let presence = FacePresenceFilter()
+    /// The mouth openings the face tracker reports, which voice compares with what it hears to tell a person from a recording.
+    public let mouth = MouthActivityRecorder()
+    /// The face tracker runs at about 12 Hz and skips frames when the CPU is busy, so a face this old still counts while screens are placed.
+    static let calibrationFaceMaximumAge = 0.3
     public private(set) var stage = Stage.idle
     public private(set) var onboarding: OnboardingController?
     public private(set) var screenCalibration: ScreenCalibrationSession?
@@ -104,6 +108,7 @@ public final class AppSession {
     /// One face-tracker result, or nil when the frame had no face. It feeds the presence signal voice reads and the pointer's eye.
     public func receive(face: FaceEstimate?, at time: Double) {
         presence.record(face, at: time)
+        if let opening = face?.mouthOpening { mouth.record(opening: opening, at: time) }
         latestFace = face ?? (latestFace.flatMap { time - $0.time > 1 ? nil : $0 })
         resolver?.observe(face: face)
     }
@@ -122,7 +127,7 @@ public final class AppSession {
     public func beginOnboarding(display: DisplayGeometry, displayID: DisplayID, now: Double) {
         let controller = OnboardingController(display: display, now: now)
         onboarding = controller; onboardingDisplay = displayID
-        screenCalibration = nil; notice = nil; provisionalRoutes = []
+        screenCalibration = nil; notice = nil; provisionalRoutes = []; lastShown = nil
         stage = .onboarding
         engine.resetInteraction(); engine.resetRouting()
         if cameraRunning() { controller.cameraReady(at: now) }
@@ -150,6 +155,12 @@ public final class AppSession {
     }
 
     private var clickDuringPractice = false
+    private var lastShown: OnboardingShown?
+
+    private struct OnboardingShown: Equatable {
+        var prompt: OnboardingPrompt
+        var hints: Int
+    }
 
     private func driveOnboarding(_ frame: HandFrame) {
         guard let onboarding else { return }
@@ -178,7 +189,11 @@ public final class AppSession {
             practice.pose = onboarding.profile
             engine.profile = practice
         }
-        if onboarding.isFinished { finishOnboarding(at: now) } else { onChange?() }
+        if onboarding.isFinished { return finishOnboarding(at: now) }
+        let shown = OnboardingShown(prompt: onboarding.prompt, hints: onboarding.hints.count)
+        guard shown != lastShown else { return }
+        lastShown = shown
+        onChange?()
     }
 
     private func finishOnboarding(at now: Double) {
@@ -240,7 +255,7 @@ public final class AppSession {
             hand = frame.hands[0]
             pointing = SpatialHandGeometry(image: hand!.image, world: hand!.world).sample()?.pose == .point
         }
-        let face = latestFace.flatMap { frame.time - $0.time <= 0.15 ? $0 : nil }
+        let face = latestFace.flatMap { frame.time - $0.time <= Self.calibrationFaceMaximumAge ? $0 : nil }
         session.observe(time: frame.time, face: face, hand: hand, pointing: pointing)
     }
 
@@ -271,12 +286,16 @@ public final class AppSession {
     /// desktop still matches. False when there is nothing to load, so the four-point mapping stays in use.
     @discardableResult
     public func restoreSpatialPointing() -> Bool {
-        guard pointingPreference == .spatial, let cameraID, let model = spatial.model(forCamera: cameraID) else { return false }
+        guard pointingPreference == .spatial, let cameraID, let model = spatial.model(forCamera: cameraID) else {
+            engine.aimResolver = nil; resolver = nil
+            return false
+        }
         let desktop = displays.displayIDs.compactMap { id in displays.bounds(of: id).map { (id: id, bounds: $0) } }
         guard model.matches(desktop: desktop) else {
             engine.aimResolver = nil; resolver = nil
             recalibrationHint = "Your screens moved since they were calibrated. Choose Where are your screens… to place them again."
             onRecalibrationNeeded?(recalibrationHint!)
+            onChange?()
             return false
         }
         attachResolver(model)
@@ -302,6 +321,7 @@ public final class AppSession {
         resolver.onRecalibrationNeeded = { [weak self] reason in
             guard let self else { return }
             let hint = Self.describe(reason)
+            self.notice = nil
             self.recalibrationHint = hint
             self.onRecalibrationNeeded?(hint)
             self.onChange?()

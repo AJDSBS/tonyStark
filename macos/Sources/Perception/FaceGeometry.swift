@@ -26,6 +26,8 @@ public struct FaceEstimate: Equatable {
     /// 0...1. Falls with head turn, a tiny or clipped face, iris readings that disagree with the eye spacing, and
     /// frame-to-frame jitter (the signature of low light and motion blur).
     public var confidence: Double
+    /// Inner-lip gap over mouth width: about 0 with the mouth closed, 0.3 to 0.6 wide open. Nil when the lips are not resolved.
+    public var mouthOpening: Double? = nil
 
     public var midpoint: Point3D {
         Point3D((leftEye.x + rightEye.x) / 2, (leftEye.y + rightEye.y) / 2, (leftEye.z + rightEye.z) / 2)
@@ -177,6 +179,15 @@ public struct FaceGeometryEstimator {
                                                        $0.y < margin * intrinsics.height || $0.y > (1 - margin) * intrinsics.height }) { confidence *= 0.5 }
         if jitter > 0.08 { confidence *= max(0.3, 1 - (jitter - 0.08) * 5) }
         return FaceEstimate(time: time, leftEye: left, rightEye: right, yaw: yaw, pitch: pitch, roll: roll,
-                            irisDiameterPixels: d, depthSource: source, confidence: min(1, max(0, confidence)))
+                            irisDiameterPixels: d, depthSource: source, confidence: min(1, max(0, confidence)),
+                            mouthOpening: Self.mouthOpening(face, camera: camera))
+    }
+
+    static func mouthOpening(_ face: TrackedFace, camera: CameraIntrinsics) -> Double? {
+        func px(_ i: Int) -> Point { camera.sensorPixel(mirrored: face.landmarks[i]) }
+        let gap = px(FaceLandmark.upperLipInner).distance(to: px(FaceLandmark.lowerLipInner))
+        let width = px(FaceLandmark.mouthCorners[0]).distance(to: px(FaceLandmark.mouthCorners[1]))
+        guard gap.isFinite, width.isFinite, width > 2 else { return nil }
+        return gap / width
     }
 }

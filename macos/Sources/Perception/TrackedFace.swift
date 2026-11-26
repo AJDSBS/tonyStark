@@ -10,6 +10,10 @@ public enum FaceLandmark {
     public static let leftIrisCentre = 473
     public static let leftIrisContour = [474, 475, 476, 477]
     public static let noseTip = 1
+    /// The inner lips' centres, top and bottom, and the mouth corners, for how far the mouth is open.
+    public static let upperLipInner = 13
+    public static let lowerLipInner = 14
+    public static let mouthCorners = [61, 291]
 }
 
 /// One face from the face tracker.

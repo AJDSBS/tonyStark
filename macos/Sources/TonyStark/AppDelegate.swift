@@ -46,6 +46,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private(set) lazy var voice = VoiceController(executor: control)
     lazy var guided = GuidedSetupWindow(app: self)
     var helpWindow: HelpWindow?
+    var aimCheckActive = false
+    var resumeLiveAfterSetup = false
+    var accessibilityRequested = false
+    var lastNotice: String?
     private lazy var voiceMenu = VoiceMenu(voice: voice, status: { [unowned self] in self.statusLabel })
     lazy var setup = SetupWindow(actions: self, hud: hud)
 
@@ -100,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     var live: Bool { liveEnabled && control.isTrusted && !calibrating }
     var governorResolution: CaptureResolution { governor.quality.resolution }
 
-    /// 640 × 480 unless the user opts in to 720p with `defaults write tech.studyd.tonystark captureResolution hd720`.
+    /// 640 × 480 unless the user opts in to 720p with `defaults write tech.studyd.tonystark.gestures captureResolution hd720`.
     /// A 720p picture has a different field of view, so calibrate again after switching.
     private static var requestedResolution: CaptureResolution {
         CaptureResolution(rawValue: UserDefaults.standard.string(forKey: "captureResolution") ?? "") ?? .vga
@@ -121,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         engine.latency = debug.latency
         connectSession()
         voice.grammarRules = { [unowned self] in self.composition.pluginGrammarRules }
+        voice.lips = session.mouth
         hologramSettings = HologramSettingsStore().load()
         applyHologramSettings()
         pluginRegistry.grants = PluginGrantStore().load()
@@ -140,10 +145,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         if let index = devices.firstIndex(where: { $0.uniqueID == saved.first?.cameraID }) { cameraPicker.selectItem(at: index) }
         restoreCalibration()
         globalKeys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 { self?.pause() }
+            if event.keyCode == 53 { self?.escapePressed() }
         }
         localKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 { self?.pause(); return nil }
+            if event.keyCode == 53 { self?.escapePressed(); return nil }
             if event.keyCode == 49, self?.calibrating == true, !event.isARepeat {
                 self?.captureTarget(); return nil
             }
@@ -360,6 +365,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
 
     // MARK: Live control
 
+    /// Escape stops guided setup if one is running, and always pauses control.
+    private func escapePressed() {
+        if session.stage != .idle { cancelGuidedSetup() }
+        pause()
+    }
+
     @objc func pause() {
         liveEnabled = false
         setup.liveToggle.state = .off
@@ -379,7 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let blocker: String?
         if !running || !cameraReady { blocker = "Start the camera first." }
         else if !previewConfirmed { blocker = "Check the cyan circle in preview and finish the setup guide first." }
-        else if availableCalibrations.isEmpty { blocker = "Calibrate aiming before enabling live control." }
+        else if availableCalibrations.isEmpty, !session.isSpatialActive { blocker = "Calibrate aiming before enabling live control." }
         else if !control.isTrusted { blocker = "Window control is blocked for this copy. Replace the old Tony Stark entry in Accessibility settings, then return here." }
         else { blocker = nil }
         if let blocker {
@@ -415,7 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private func refreshCursor(at now: Double) {
         guard let point = engine.cursor(at: now), point != lastRendered else { return }
         lastRendered = point
-        if hud.overlay.isVisible { hud.overlay.move(to: point) }
+        if hud.overlay.isVisible, !aimCheckActive { hud.overlay.move(to: point) }
         if live { _ = control.perform(.moveCursor(point)) }
     }
 
@@ -449,6 +460,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
                 hud.gestureLabel.stringValue = "CALIBRATING · \(observation.handCount == 2 ? "USE ONE HAND" : pose) · 3D · PREVIEW"
             }
         }
-        if cameraID == selectedCameraID { session.receive(tracked, observed: observe) } else { engine.process(tracked, observed: observe) }
+        if cameraID == selectedCameraID { session.receive(tracked, observed: observe) } else if session.stage == .idle { engine.process(tracked, observed: observe) }
     }
 }

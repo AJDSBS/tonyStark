@@ -37,6 +37,8 @@ public final class VoiceController {
     public let pointing = PointingHistory()
     /// The extra grammar rules to add to the built-in ones (the app passes one per allowed plugin phrase), read when listening starts and by `refreshGrammar()`.
     public var grammarRules: () -> [GrammarRule] = { [] }
+    /// The mouth openings from the face tracker, for the lip-sync check against what the microphone hears.
+    public var lips: LipActivityProviding?
     public var presence: FacePresenceProviding
     public var camera: () -> FaceCameraStatus
     public var authorizer = CommandAuthorizer() { didSet { pipeline?.authorizer = authorizer } }
@@ -109,6 +111,8 @@ public final class VoiceController {
                                      camera: { [weak self] in self?.camera() ?? .unavailable }, pointing: pointing,
                                      confirmation: confirmation, speech: speech, executor: executor)
         pipeline.grammar = CommandGrammar(extraRules: grammarRules())
+        pipeline.replayDetector = .standard
+        pipeline.lips = lips
         pipeline.onEvent = { [weak self] event, time in self?.onEvent?(event, time) }
         microphone.onFrame = { [weak pipeline] frame in pipeline?.process(frame) }
         do {
@@ -134,6 +138,7 @@ public final class VoiceController {
         microphone.onFrame = nil
         timer?.invalidate(); timer = nil
         speech.stop()
+        confirmation.end()
         pipeline = nil
         status = .off
     }
@@ -146,7 +151,7 @@ public final class VoiceController {
     /// The enrollment flow for the setup screen. Saving the template restarts listening.
     public func makeEnrollment() throws -> EnrollmentViewModel {
         let saving = SavingStore(base: store) { [weak self] in self?.stop(); self?.start() }
-        return EnrollmentSession(embedder: try loadEmbedder(), cohort: ShippedCohort.embeddings, store: saving)
+        return EnrollmentSession(embedder: try loadEmbedder(), cohort: ShippedCohort.embeddings, store: saving, replayDetector: .standard)
     }
 
     /// Removes the owner's template; voice stops until they enroll again.

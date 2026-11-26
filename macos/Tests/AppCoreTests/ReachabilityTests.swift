@@ -40,6 +40,13 @@ final class ReachabilityTests: XCTestCase {
         requireSymbols("TonyStark", ["voiceConfirmation", "grammarRules", "pluginGrammarRules", "refreshGrammar"], feature: "voice confirm and plugin phrases")
         requireSymbols("TonyStark", ["helpLines", "HelpWindow", "makeHelpMenu", "radialMenuItems"], feature: "help and radial menu")
         requireSymbols("TonyStark", ["beginCalibration"], feature: "four-point calibration kept as the fallback")
+        requireSymbols("TonyStark", ["voice.lips", "session.mouth"], feature: "lip sync")
+    }
+
+    func testTheVoiceHardeningIsSwitchedOnInTheMacController() {
+        requireSymbols("VoiceMac", ["replayDetector = .standard", "pipeline.lips", "replayDetector: .standard"], feature: "replay detector and lip sync")
+        requireSymbols("AppCore", ["MouthActivityRecorder", "mouthOpening"], feature: "mouth readings from the face tracker")
+        requireSymbols("Perception", ["mouthOpening", "upperLipInner"], feature: "mouth opening from face landmarks")
     }
 
     func testThePackageLinksTheAppToTheComposition() throws {
