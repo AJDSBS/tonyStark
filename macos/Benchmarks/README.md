@@ -102,3 +102,15 @@ Pointing, calibration success and residual, outlier handling, mode changes again
 - **The calibration UI.** The session's state machine runs; nothing draws its targets.
 - **Inference cost on a Mac.** The latency metrics use assumed costs (hand 9 ms, face 6 ms per frame, more on the slow profile). On a 2-core Linux CPU the real face model took 9.5 ms and the hand model 40 ms on a 640 × 480 frame with no hand in it.
 
+
+# Stark and hologram scorecards
+
+```sh
+swift build -c release --product tonystark-bench
+.build/release/tonystark-bench --suite stark --seeds 6 --out bench-results --quiet --stark-thresholds Benchmarks/thresholds-stark.json
+.build/release/tonystark-bench --suite hologram --seeds 6 --out bench-results --quiet --hologram-thresholds Benchmarks/thresholds-hologram.json
+```
+
+`--suite stark` plays every Stark gesture and direction on eight sensor profiles (the four standard ones, each also with doubled tracker error), a set of near-miss streams for each gesture, and an ambient day that includes lookalike behavior. It reports per-gesture hit rate, time to command, misfires on near misses and false fires per hour, and gates misfires at zero. The existing hand and universal scorecards also run with every Stark gesture enabled, so every older negative stream and the eight-hour ambient day count against the new recognizers. `misfires_per_hour` in the universal card is gated at 1.0. `docs/stark-gestures.md` lists what this cannot prove.
+
+`--suite hologram` measures the HUD and the plugin API without a GPU or a speaker: angular-size error of every HUD element across displays from 10 to 120 inches against a fixed-point baseline, scene build time and a modelled frame cost against the 60 fps budget on a base M1, the synthesized cues (level, clipping, clicks, distinctness, rate limiting, event-to-mixer latency), the system-panel sampling rate and memory, plugin dispatch overhead, isolation of hung, crashing, flooding and hostile plugins, manifest validation, and a stress stream of tens of thousands of events. The frame cost uses assumed M1 constants; the GPU is not measured. `docs/hologram-hud.md` lists what this cannot prove.

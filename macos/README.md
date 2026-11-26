@@ -54,6 +54,12 @@ The menu bar hand icon reopens the controller and provides Pause and Quit. **Esc
 | Bring thumb, index and middle fingertips together | After 0.18 seconds, grab the window at the last pointing target |
 | Move the pinched hand | Move that window using relative palm motion; the original camera/display mapping stays locked during the grab |
 | Open the pinch | Drop after a short release dwell |
+| Two hands, both pinching: move apart or together; turn them around each other | Zoom; rotate. Release either pinch to finish. Needs two hands. |
+| While grabbing a window, release with a fast sideways stroke | Send the window to the neighbouring display in that direction. With no neighbour it is an ordinary drop. |
+| While grabbing a window, release with a fast upward stroke | Toss it away: close the window. A downward or slow release is a drop. |
+| Hold an open palm still, push it at the camera and stop | Dismiss: Escape, which also closes the radial menu |
+| Hold a flat palm still, then sweep it sideways in one stroke | Switch to the previous or next Space |
+| Aim, then raise a palm and hold about 0.9 seconds | Open the radial menu at the cursor. Move toward a wedge, make a fist to choose it, push your palm or lower your hand to close. Plugin commands appear here. |
 | Hand lost for 0.4 seconds | Release and disarm |
 | Esc, menu bar Pause, or uncheck live control | Turn live control off and release |
 
@@ -84,12 +90,20 @@ Sources/
   Settings/     SavedCalibration, CalibrationStore
   Actions/      Desktop, DesktopControl (Accessibility, CGEvent), DesktopActions
   HUD/          TargetOverlay, CameraPreview, HUDPresenter, TimingOverlay, DisplayLoop
+  Hologram/     portable holographic HUD model: scene, radial menu, panels, window previews, sizing by visual angle, sound synthesis
+  HologramUI/   macOS SwiftUI and Metal renderer, click-through windows, audio output, ScreenCaptureKit thumbnails
+  Plugins/      plugin manifest, registry, permissions, host and the dispatching executor
+  StarkSimulation/, HologramSimulation/   the Stark gesture and hologram/plugin scorecards
   ReplayTool/   tonystark-replay command line tool
   TonyStark/    app: composition root, setup window, calibration flow, debug menu
   CMediaPipe/   C bridge to the MediaPipe runtime
 ```
 
 Data flows one way: **Perception** produces a `HandFrame` per camera frame; **Intent** runs it through **Gestures** (pose classification, state machines, routing to a calibrated display) and emits `Command` values; an **Actions** executor performs them while **HUD** shows feedback. Modules meet at protocols: `HandTracker` and `HandFrameSource` in Perception, `CommandExecutor`, `IntentPresenter`, `IntentContext` and `DisplayLayout` in Intent, and `KeyValueStore` in Settings. Diagnostics, Perception, Gestures, Intent and Settings import only Foundation, so they build and test on Linux; Actions, HUD and the app are macOS only, and `Package.swift` adds them only when it runs on a Mac.
+
+## Stark gestures, holographic HUD and plugins
+
+Phase 5 adds a second vocabulary on top of the unified grammar, a transparent full-screen hologram that shows it, and a plugin API. See [docs/stark-gestures.md](docs/stark-gestures.md) for how each gesture is told apart from ordinary movement and which knobs trade hit rate for misfires, [docs/hologram-hud.md](docs/hologram-hud.md) for the HUD, its sizing by visual angle and its sound design, and [docs/plugins.md](docs/plugins.md) for the plugin manifest, wire protocol and permissions. The **Hologram** and **Plugins** menus in the app switch the HUD, its sound and thumbnails, and each plugin permission. [docs/phase5-plan.md](docs/phase5-plan.md) records the targets and how the work was split.
 
 ## Cursor smoothness and performance
 
@@ -121,7 +135,7 @@ swift test
 bash scripts/build-app.sh
 ```
 
-Tests are grouped by module: `GesturesTests`, `IntentTests` (including replay of synthetic recordings), `SimulationTests` (the hand generator, metrics, and the scorecard gate), `PerceptionTests` (recording format, native bridge, frame worker, delegate choice, capture quality), `DiagnosticsTests` and `SettingsTests`. On a Mac, after `python3 scripts/fetch-tracker.py` and `bash scripts/fetch-fixtures.sh`, `IntentTests` also decodes a video of real photographs through `VideoFrameSource`, runs the real tracker on it, and checks the commands the engine issues; those tests skip without the downloads (see `Tests/FIXTURES.md`). The portable modules also pass on Linux with `swift test`. Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, and display/camera route selection. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to the paths of `pointing_up.jpg` and `right_hands.jpg` in `vendor/fixtures` before running `swift test`.
+Tests are grouped by module: `GesturesTests`, `IntentTests` (including replay of synthetic recordings), `SimulationTests` (the hand generator, metrics, and the scorecard gate), `StarkTests` (the Stark scorecard and the end-to-end path from simulated hands to hologram scene and sound), `HologramTests`, `PluginsTests`, `HologramUITests` (macOS: Metal shaders and pipelines), `PerceptionTests` (recording format, native bridge, frame worker, delegate choice, capture quality), `DiagnosticsTests` and `SettingsTests`. On a Mac, after `python3 scripts/fetch-tracker.py` and `bash scripts/fetch-fixtures.sh`, `IntentTests` also decodes a video of real photographs through `VideoFrameSource`, runs the real tracker on it, and checks the commands the engine issues; those tests skip without the downloads (see `Tests/FIXTURES.md`). The portable modules also pass on Linux with `swift test`. Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, and display/camera route selection. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to the paths of `pointing_up.jpg` and `right_hands.jpg` in `vendor/fixtures` before running `swift test`.
 
 Hardware acceptance checks after granting permissions:
 
