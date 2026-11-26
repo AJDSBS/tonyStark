@@ -35,7 +35,7 @@ jobs:
         run: |
           work=.build/voice-work
           if [ ! -f $work/embeddings.json ]; then
-            apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv espeak-ng > /dev/null
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv python3-dev g++ espeak-ng > /dev/null
             python3 -m venv $work/venv
             $work/venv/bin/pip install -q -r scripts/voice/requirements-corpus.txt
             TONYSTARK_VOICE_CACHE=$work/cache $work/venv/bin/python scripts/voice/generate-corpus.py --out $work/corpus --seeds 1
