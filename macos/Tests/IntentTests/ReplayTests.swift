@@ -20,7 +20,7 @@ final class ReplayTests: XCTestCase {
             case .grabWindow: name = "grab"
             case .dragWindow: name = "drag"
             case .closeBrowserTab: name = "closeBrowserTab"
-            case .releaseWindow, .clearSelection: continue
+            default: continue
             }
             if out.last != name || name != "moveCursor" { out.append(name) }
         }

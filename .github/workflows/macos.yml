@@ -3,7 +3,7 @@ name: Swift
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "capy/phase-5-sub-*"]
 
 jobs:
   portable:
@@ -29,10 +29,18 @@ jobs:
         run: |
           .build/release/tonystark-bench --suite spatial --seeds 6 --out bench-results --quiet \
             --spatial-thresholds Benchmarks/thresholds-spatial.json
+      - name: Stark gesture scorecard
+        run: |
+          .build/release/tonystark-bench --suite stark --seeds 6 --out bench-results --quiet \
+            --stark-thresholds Benchmarks/thresholds-stark.json
+      - name: Hologram and plugin scorecard
+        run: |
+          .build/release/tonystark-bench --suite hologram --seeds 6 --out bench-results --quiet \
+            --hologram-thresholds Benchmarks/thresholds-hologram.json
       - name: Show scorecards
         if: always()
         run: |
-          for f in scorecard universal spatial; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
+          for f in scorecard universal spatial stark hologram; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

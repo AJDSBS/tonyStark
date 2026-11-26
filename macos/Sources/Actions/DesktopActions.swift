@@ -47,6 +47,8 @@ public final class DesktopActions: CommandExecutor {
             control.clearSelection()
         case .closeBrowserTab:
             return startBrowserClose()
+        case .zoom, .rotate, .moveWindowToDisplay, .closeGrabbedWindow, .dismiss, .switchSpace, .plugin:
+            return .failed("Not available yet.")
         }
         return .done
     }

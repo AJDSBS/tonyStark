@@ -4,7 +4,9 @@ import Intent
 import Onboarding
 import Perception
 import Simulation
+import HologramSimulation
 import SpatialSimulation
+import StarkSimulation
 
 // Usage: tonystark-bench [--seeds N] [--mode NAME] [--out DIR] [--thresholds FILE] [--baseline FILE]
 //                        [--smoothing legacy|smooth] [--tune key=value,...] [--profiles ideal|noisy] [--scenario SUBSTRING] [--quiet]
@@ -19,9 +21,14 @@ func option(_ name: String) -> String? {
 }
 // --suite hand|spatial|all (default hand): spatial is the any-screen scorecard in Sources/SpatialSimulation.
 let suite = option("--suite") ?? "hand"
-if suite == "spatial" || suite == "all" {
-    let status = SpatialBench.main(arguments: arguments)
-    if suite == "spatial" || status != 0 { exit(status) }
+// --suite stark runs the Stark-gesture card (Sources/StarkSimulation); --suite hologram the HUD and plugin card
+// (Sources/HologramSimulation). Each reads its own thresholds: --stark-thresholds, --hologram-thresholds.
+let suites: [(name: String, run: ([String]) -> Int32)] = [
+    ("spatial", SpatialBench.main(arguments:)), ("stark", StarkBench.main(arguments:)), ("hologram", HologramBench.main(arguments:))
+]
+for entry in suites where suite == entry.name || suite == "all" {
+    let status = entry.run(arguments)
+    if suite == entry.name || status != 0 { exit(status) }
 }
 let seeds = option("--seeds").flatMap(Int.init) ?? 3
 let outDirectory = URL(fileURLWithPath: option("--out") ?? "bench-results")

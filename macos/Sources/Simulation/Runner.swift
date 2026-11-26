@@ -68,9 +68,16 @@ public struct RunResult {
             case .grabWindow: name = "grab"
             case .dragWindow: name = "drag"
             case .closeBrowserTab: name = "closeBrowserTab"
+            case .zoom: name = "zoom"
+            case .rotate: name = "rotate"
+            case .moveWindowToDisplay: name = "moveWindowToDisplay"
+            case .closeGrabbedWindow: name = "closeGrabbedWindow"
+            case .dismiss: name = "dismiss"
+            case .switchSpace(let direction): name = "switchSpace.\(direction.rawValue)"
+            case .plugin(let id, _): name = "plugin.\(id)"
             case .releaseWindow, .clearSelection: continue
             }
-            if out.last == name, ["moveCursor", "scroll", "drag"].contains(name) { continue }
+            if out.last == name, ["moveCursor", "scroll", "drag", "zoom", "rotate"].contains(name) { continue }
             if name == "moveCursor", out.last == "grab" || out.last == "drag" { continue }
             out.append(name)
         }

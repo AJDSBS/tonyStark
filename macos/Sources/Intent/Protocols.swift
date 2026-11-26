@@ -43,6 +43,12 @@ public protocol IntentContext: AnyObject {
     var selectedCameraID: String? { get }
     var pinchSensitivity: Double { get }
     var routes: [Route] { get }
+    /// The wedges the radial menu shows: the built-in ones, then whatever plugins registered.
+    var radialMenuItems: [RadialMenuItem] { get }
+}
+
+extension IntentContext {
+    public var radialMenuItems: [RadialMenuItem] { RadialMenuItem.defaults }
 }
 
 /// What the user sees of the engine's state: status lines and the target ring.
@@ -54,4 +60,6 @@ public protocol IntentPresenter: AnyObject {
     func hideCloseTabStatus()
     func showTarget(at point: CGPoint, message: String, live: Bool)
     func hideTarget()
+    /// Stark gesture events for the holographic HUD. Defaults to doing nothing.
+    func hologram(_ event: HologramEvent)
 }

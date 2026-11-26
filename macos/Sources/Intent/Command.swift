@@ -14,6 +14,12 @@ import Foundation
 /// | Clap twice; two fists → two palms; fist, then held palm | `missionControl`          |
 /// | Two palms → two fists                     | `closeBrowserTab` (tab, or window if repeated) |
 /// | Three-finger pinch, move, open            | `grabWindow`, `dragWindow`, `releaseWindow` |
+/// | Two pinching hands moving apart / turning | `zoom`, `rotate` (continuous)             |
+/// | Grabbed window flicked toward a screen    | `moveWindowToDisplay`                      |
+/// | Grabbed window tossed away                | `closeGrabbedWindow`                       |
+/// | Open palm pushed at the camera            | `dismiss`                                  |
+/// | Flat hand swept sideways                  | `switchSpace`                              |
+/// | A plugin's command, from the radial menu  | `plugin`                                   |
 public enum Command: Equatable {
     case moveCursor(CGPoint)
     case scroll(Int32, at: CGPoint)
@@ -25,7 +31,22 @@ public enum Command: Equatable {
     case releaseWindow
     case clearSelection
     case closeBrowserTab
+    /// Multiplicative size change since the last command of this kind (1.02 grows by 2%) about a point on screen.
+    case zoom(Double, at: CGPoint)
+    /// Rotation since the last command of this kind in radians, counter-clockwise positive, about a point on screen.
+    case rotate(Double, at: CGPoint)
+    /// Sends the grabbed (or else selected) window to another display.
+    case moveWindowToDisplay(DisplayID)
+    /// Closes the window that was just grabbed and tossed.
+    case closeGrabbedWindow
+    /// Dismisses the front transient thing: the radial menu, a HUD panel, a notification, or a sheet (Escape).
+    case dismiss
+    case switchSpace(SpaceDirection)
+    /// Runs a command a plugin registered; the Plugins module executes it.
+    case plugin(id: String, argument: String?)
 }
+
+public enum SpaceDirection: String, Equatable, Codable, Sendable { case left, right }
 
 public enum CommandOutcome: Equatable {
     case done
@@ -55,4 +76,10 @@ public protocol CommandExecutor: AnyObject {
     func cancelBrowserClose()
     /// Called with the result of a close once the asynchronous command finishes.
     var browserCloseReport: ((String) -> Void)? { get set }
+    /// The window under a screen point, for the hologram's mid-air preview. Nil when it cannot be resolved (and in replay).
+    func windowPreview(at point: CGPoint) -> WindowPreview?
+}
+
+extension CommandExecutor {
+    public func windowPreview(at point: CGPoint) -> WindowPreview? { nil }
 }
