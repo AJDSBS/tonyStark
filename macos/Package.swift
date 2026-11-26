@@ -12,7 +12,7 @@ var targets: [Target] = [
     .target(name: "Settings", dependencies: ["Gestures", "Intent"]),
     .executableTarget(name: "ReplayTool", dependencies: ["Intent", "Perception"]),
     .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics"]),
-    .testTarget(name: "PerceptionTests", dependencies: ["Perception"]),
+    .testTarget(name: "PerceptionTests", dependencies: ["Perception", "Gestures"]),
     .testTarget(name: "GesturesTests", dependencies: ["Gestures", "Perception"]),
     .testTarget(name: "IntentTests", dependencies: ["Intent", "Gestures", "Perception"]),
     .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"])
