@@ -18,20 +18,16 @@ The cursor is sampled at the display's refresh rate through the same `cursor(at:
 
 ## Metrics
 
-| Metric | Meaning |
-| --- | --- |
-| Motion-to-cursor latency | The delay at which the true fingertip path best matches the drawn cursor over a stretch of continuous motion. Negative would mean the cursor leads the hand. |
-| Still-hand jitter | RMS distance of the cursor from its own mean while the hand holds still, in display points (the bench display is 2560 × 1440). |
-| Fast-flick overshoot | How far the cursor travels past the point where the hand stopped, in points and as a percentage of the stroke. |
-| Fast-flick lag | How much later than the hand the cursor crosses the halfway point of a flick. |
-| Settle time | Time after the hand stops until the cursor stays within 8 points of where it ended. |
-| Click error and hit rate | Distance between the click and the fingertip at the moment the palm began to open, and the share of clicks within 12 points of a small target. |
-| Misfires | Commands issued during the negative scenarios, as a share of those runs and per minute. |
-| Missed gesture / spurious command | Gesture runs that lacked an expected command, and runs that issued extra ones. |
+Pointing (overall and per scene), air-trackpad target acquisition, calibration success and residual, outlier handling, mode changes against what each scene's script calls for, the cursor jump a user sees at a mode change, the HUD's visual angle against its design angle, how often the app would ask to recalibrate, and what face tracking costs the hand. The last set comes from a scheduling model of the shared inference worker, with hand and face inference times that are inputs, not measurements.
 
-## Thresholds
+## Why the gates are where they are
 
-`thresholds.json` is the gate. The limits are clearly better than the Phase 0 cursor where the smoothing targets it (latency, jitter), and they hold the line where it does not (gesture recognition, misfires). They apply to the six-seed card and leave room for seed noise. Loosening one is a deliberate commit.
+`thresholds-spatial.json` gates the typical-noise run at 6 seeds. Most limits sit a little above what that run measures, so they catch regressions, not prove the targets. These need a reason:
+
+- **Pointing p50 ≤ 1.5° in every scene that aims with the ray** (`scene_pointing_error_deg_p50.*`). The worst is the 65-inch TV at 0.95°.
+- **The projector is gated on the air trackpad, not on the ray.** From across the room (3.2 m) the projector and the TV are on the air trackpad. There the cursor must stay within 1.5° of the target, p50, once the user holds (`scene_trackpad_error_deg_p50.*`; 0.29° on the projector, 0.18° on the TV), and must reach 1° within 2 s in at least 80% of tries (96% measured). Until each trackpad stroke fixed its millimetres per pixel, the fingertip's depth noise at 3 m rescaled the hand's position, and holding still drifted the cursor by 3.9° p50. At the near seat (1 m, camera below the image) the projector still uses the ray, and that misses at 5.4° p50. It is reported, not gated. The cause is the calibration, not noise: every projector solve converges to an image leaning back 24–82° (no other screen is solved more than 13° off), trading the plane's tilt against the bias in eye and fingertip depth. With noise turned off it still misses by 4–27° on calibration samples. With the image's exact size given it still misses by 3.7°. A second seat further back or higher makes it worse.
+- **HUD, split in two.** `hud_sizing_error_pct_max` ≤ 10% is the sizing math alone. It takes 60 screen and distance pairs from a 10-inch notebook to a 120-inch projector, gives each its true distance and density, and lets the smoothing settle. It measures 0.0% wherever the scale is not clamped. `hud_sizing_clamped_pairs` ≤ 0.25 gates how many pairs hit the clamp (14 of 60). All 14 are the nearest distance for a screen of large points (24-inch and up, TVs, projectors), where the design size would be 8–10 pt, so the HUD stays at the 10 pt legibility floor and looks up to 25% larger than designed. `hud_angle_error_pct_p95` ≤ 36% is end to end, on screens whose size the system reports (33.9% measured). That tail is not noise or lag: the smoothing lag is under 7% at p95. It is a steady bias: the estimated eye sits 4–15% too far from the screen (19% on the notebook). The likely cause is that the iris size and the camera's field of view are unknown, and pointing calibration barely sees eye depth. Holding the last good depth or filtering harder cannot remove a bias, so the gate stays at what is measured. On screens whose size calibration had to estimate (only the projector), it is 158%, because the solve gets the image 29% too small (see above). That is reported, not gated. `hud_clamped_fraction` ≤ 0.09 gates the end-to-end frames at the clamp.
+- **Recalibration hints.** No more than 3% of runs that point within 1.5° may ask to recalibrate (0 of 48 measured). The spot-check drift threshold is 5°, not 2.5°: at 2.5° it fired in 4 of 48 such runs, because one check can miss by 3–4° on its own. 4 of the 5 projector runs, which point 3–7° off, do ask, and that hint is right. A knocked webcam is not caught (0 of 6), because a camera turned 4° on the screen it sits on turns every ray about a point on that screen and moves the cursor only about a degree (the knocked rig measures 0.91° p50 against 0.76° unknocked). The app shows no recalibration hint from this monitor.
 
 ## What this cannot prove
 
@@ -75,3 +71,30 @@ Setup time is counted with and without the two system permission dialogs, whose 
 - **Real lighting statistics.** The luma analysis is tested on synthetic images; the camera layer's measurement is covered only by the macOS build.
 - **The onboarding screens.** The controller that decides each step is simulated; the windows that would show it are not part of this change.
 - **Misfires per hour on a real desk.** The rate comes from the scenarios the simulation plays; a behavior nobody thought to script is not counted.
+
+# Spatial scorecard
+
+```sh
+swift build -c release --product tonystark-bench
+.build/release/tonystark-bench --suite spatial --seeds 6 --out bench-results --spatial-thresholds Benchmarks/thresholds-spatial.json
+```
+
+`--suite` picks `hand` (the default, everything above), `spatial`, or `all`. The spatial suite writes `spatial.json` and `spatial.md` and exits 1 when a metric breaks `thresholds-spatial.json`; `--noise noisy` doubles the tracker error, and `--scene SUBSTRING` runs one scene. With `--suite all` the hand suite keeps `--thresholds` and the spatial one reads `--spatial-thresholds`.
+
+## What is simulated
+
+Each scene places screens and a camera in a room, in millimetres: a 13-inch laptop whose user moves their chair, a 10-inch notebook held close, a laptop beside a 27-inch monitor, a sweep from 30 to 80 cm, three 24-inch monitors with a webcam on the middle one, the same with the webcam knocked after calibration, a face that disappears while the user aims, a 120-inch projector across a room, a 65-inch TV from the sofa, and a user standing at the distance where pointing switches to the air trackpad. Each run draws a person (iris 11.7 ± 0.45 mm, interocular distance, hand size, glasses, which eye they sight with, reach) and a camera field of view between 62° and 74°, which the software does not know. It then renders what the face and hand trackers would report, frame by frame, with landmark jitter, slow iris-radius bias, dropped and occluded frames, aiming error and outliers. The user runs the calibration session as the app would, then aims at random targets, moves, wanders and makes spot checks. Pointing error is the angle at the eye between where the cursor is and where the person meant, measured on holds after the Phase 1 cursor smoother. "Phase 0 four-point mapping" is the 2D homography from the same calibration's samples, which is what the app used before. When the pointer is on the air trackpad, the user steers instead of aiming: they move a hand held in front of them toward the target, reacting to where they saw the cursor 0.15 s ago, and lower and re-raise it when it has travelled 18 cm.
+
+## Metrics
+
+Pointing, calibration success and residual, outlier handling, mode changes against what each scene's script calls for, the cursor jump a user sees at a mode change, how far the HUD's visual angle is from its design angle with viewing-angle sizing and with a fixed point size, how often the app would ask to recalibrate, and what face tracking costs the hand. The last set comes from a scheduling model of the shared inference worker, with hand and face inference times that are inputs, not measurements.
+
+## What this cannot prove
+
+- **Real eyes and real fingertips.** The trackers are modelled, not run. The 3D fingertip in particular comes from fitting MediaPipe's world landmarks to its image landmarks, whose real depth error is a guess here.
+- **Real fields of view.** Mac cameras do not report one; 68° is assumed and the calibration's depth scale absorbs the difference. A camera outside 62° to 74° is not covered.
+- **Lens distortion, rolling shutter, and real light on the iris.** None is modelled.
+- **How people actually point.** Synthetic users aim at the target from their sighting eye with a Gaussian error and occasional misses. Some people point from the shoulder or the wrist instead, which is a different ray.
+- **The calibration UI.** The session's state machine runs; nothing draws its targets.
+- **Inference cost on a Mac.** The latency metrics use assumed costs (hand 9 ms, face 6 ms per frame, more on the slow profile). On a 2-core Linux CPU the real face model took 9.5 ms and the hand model 40 ms on a 640 × 480 frame with no hand in it.
+

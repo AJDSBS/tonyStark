@@ -25,10 +25,14 @@ jobs:
         run: |
           .build/release/tonystark-bench --universal --seeds 2 --ambient-hours 8 --out bench-results --quiet \
             --thresholds Benchmarks/universal-thresholds.json
+      - name: Spatial scorecard
+        run: |
+          .build/release/tonystark-bench --suite spatial --seeds 6 --out bench-results --quiet \
+            --spatial-thresholds Benchmarks/thresholds-spatial.json
       - name: Show scorecards
         if: always()
         run: |
-          for f in scorecard universal; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
+          for f in scorecard universal spatial; do [ -f bench-results/$f.md ] && cat bench-results/$f.md >> "$GITHUB_STEP_SUMMARY"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
