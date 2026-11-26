@@ -11,7 +11,10 @@ and command routing are measured on what a real Whisper model heard:
 Model: OpenAI Whisper (MIT) in the CTranslate2 conversion by Systran (MIT), pinned to a
 Hugging Face revision. The app runs the same weights family through WhisperKit on the
 Neural Engine; this script is the CPU stand-in, so its latency is not the app's latency.
-Each clip is transcribed whole with word timestamps; the app streams, which this does not model.
+Each speech segment of a clip is transcribed on its own, padded by 0.2 s like the span the
+voice activity detector hands over, and its word times are moved back onto the clip. Whisper
+stretches the first word over any leading silence, so transcribing whole clips would put
+"Jarvis" too early and end it too late. The app streams partials, which this does not model.
 Requirements: scripts/voice/requirements-offline.txt. Not shipped with the app.
 """
 import argparse
@@ -66,20 +69,24 @@ def main():
         if clip["role"] == "enroll":
             continue
         samples, rate = read(args.corpus / clip["file"])
-        segments, _ = model.transcribe(samples, language="en", beam_size=5, word_timestamps=True,
-                                       condition_on_previous_text=False, vad_filter=False,
-                                       initial_prompt=PROMPT if args.prompt else None)
-        heard = [w for s in segments for w in (s.words or [])]
-        text = "".join(w.word for w in heard).strip()
-        out[clip["id"]] = {"text": text, "words": [{"word": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3),
-                                                    "probability": round(w.probability, 4)} for w in heard]}
+        heard = []
+        for segment in clip["segments"]:
+            a = max(0, int((segment["start"] - 0.2) * rate)); b = min(len(samples), int((segment["end"] + 0.2) * rate))
+            decoded, _ = model.transcribe(samples[a:b], language="en", beam_size=5, word_timestamps=True,
+                                          condition_on_previous_text=False, vad_filter=False,
+                                          initial_prompt=PROMPT if args.prompt else None)
+            heard += [(w, a / rate) for s in decoded for w in (s.words or [])]
+            seconds += (b - a) / rate
+        text = "".join(w.word for w, _ in heard).strip()
+        out[clip["id"]] = {"text": text, "words": [{"word": w.word.strip(), "start": round(w.start + offset, 3),
+                                                    "end": round(w.end + offset, 3), "probability": round(w.probability, 4)}
+                                                   for w, offset in heard]}
         said = words(clip["text"])
         errors += edit_distance(said, words(text)); reference += len(said)
-        seconds += len(samples) / rate
     elapsed = time.time() - started
     name = f"whisper-{args.model}@{revision[:8]} (faster-whisper int8, cpu {args.threads} threads{', prompted' if args.prompt else ''})"
     args.out.write_text(json.dumps({"model": name, "transcripts": out}))
-    print(f"{len(out)} clips, {seconds / 60:.1f} min of audio, WER {errors / max(1, reference):.3f}, "
+    print(f"{len(out)} clips, {seconds / 60:.1f} min of speech, WER {errors / max(1, reference):.3f}, "
           f"{elapsed:.0f} s on CPU (real-time factor {elapsed / max(seconds, 1e-9):.3f})")
 
 
