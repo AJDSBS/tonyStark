@@ -18,6 +18,7 @@ var targets: [Target] = [
     .target(name: "Plugins", dependencies: ["Gestures", "Intent"]),
     .target(name: "StarkSimulation", dependencies: ["Gestures", "Intent", "Perception", "Simulation", "Spatial"]),
     .target(name: "HologramSimulation", dependencies: ["Gestures", "Hologram", "Intent", "Perception", "Plugins", "Simulation", "Spatial"]),
+    .target(name: "Updates"),
     .executableTarget(name: "ReplayTool", dependencies: ["Intent", "Perception"]),
     .executableTarget(name: "BenchTool", dependencies: ["Simulation", "SpatialSimulation", "StarkSimulation", "HologramSimulation"]),
     .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics"]),
@@ -31,21 +32,26 @@ var targets: [Target] = [
     .testTarget(name: "StarkTests", dependencies: ["StarkSimulation", "Hologram", "Simulation", "Intent", "Gestures", "Perception"]),
     .testTarget(name: "HologramTests", dependencies: ["Hologram", "HologramSimulation", "Intent", "Spatial", "Perception"]),
     .testTarget(name: "PluginsTests", dependencies: ["Plugins", "HologramSimulation", "Intent", "Gestures"]),
-    .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"])
+    .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"]),
+    .testTarget(name: "UpdatesTests", dependencies: ["Updates"])
 ]
 var products: [Product] = [
     .executable(name: "tonystark-replay", targets: ["ReplayTool"]),
     .executable(name: "tonystark-bench", targets: ["BenchTool"])
 ]
 
+var dependencies: [Package.Dependency] = []
+
 #if os(macOS)
+dependencies.append(.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"))
 targets += [
     .target(name: "Actions", dependencies: ["Gestures", "Intent", "Perception"]),
     .target(name: "HUD", dependencies: ["Diagnostics", "Intent", "Perception"]),
     .target(name: "HologramUI", dependencies: ["Diagnostics", "Hologram", "Intent", "Perception", "Spatial"]),
     .testTarget(name: "HologramUITests", dependencies: ["HologramUI", "Hologram", "Intent"]),
     .executableTarget(name: "TonyStark", dependencies: [
-        "Actions", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial"
+        "Actions", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates",
+        .product(name: "Sparkle", package: "Sparkle")
     ])
 ]
 products.append(.executable(name: "TonyStark", targets: ["TonyStark"]))
@@ -55,6 +61,7 @@ let package = Package(
     name: "TonyStark",
     platforms: [.macOS(.v14)],
     products: products,
+    dependencies: dependencies,
     targets: targets,
     swiftLanguageModes: [.v5]
 )

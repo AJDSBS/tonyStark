@@ -1,0 +1,8 @@
+#!/bin/bash
+echo "ditto $*" >> "$SHIM_LOG"
+args=("$@")
+src="${args[${#args[@]}-2]}"; dst="${args[${#args[@]}-1]}"
+case "$1" in
+  -c) printf 'FAKE ZIP\n' > "$dst" ;;
+  *) mkdir -p "$dst" && cp -a "$src/." "$dst/" ;;
+esac

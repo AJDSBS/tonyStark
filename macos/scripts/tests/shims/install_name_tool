@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "install_name_tool $*" >> "$SHIM_LOG"

@@ -1,0 +1,33 @@
+#!/bin/bash
+# Stands in for Sparkle's generate_appcast: signs nothing, but writes the feed shape the real tool writes.
+echo "generate_appcast $*" >> "$SHIM_LOG"
+key=$(cat)
+[ -n "$key" ] || { echo "no private key on standard input" >&2; exit 1; }
+args=("$@")
+dir="${args[${#args[@]}-1]}"
+prefix=""; channel=""
+for ((i=0; i<${#args[@]}; i++)); do
+  [ "${args[$i]}" = "--download-url-prefix" ] && prefix="${args[$((i+1))]}"
+  [ "${args[$i]}" = "--channel" ] && channel="${args[$((i+1))]}"
+done
+dmg=$(find "$dir" -name "*.dmg" | head -n 1)
+size=$(wc -c < "$dmg" | tr -d ' ')
+sig=$(python3 -c 'import base64;print(base64.b64encode(bytes(64)).decode())')
+channel_line=""
+[ -n "$channel" ] && channel_line="<sparkle:channel>$channel</sparkle:channel>"
+cat > "$dir/appcast.xml" <<XML
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Tony Stark</title>
+    <item>
+      <title>1.2.0</title>
+      <pubDate>Thu, 26 Nov 2026 12:00:00 +0000</pubDate>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+      $channel_line
+      <enclosure url="$prefix$(basename "$dmg")" length="$size" type="application/octet-stream" sparkle:edSignature="$sig"/>
+    </item>
+  </channel>
+</rss>
+XML

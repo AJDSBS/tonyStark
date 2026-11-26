@@ -5,3 +5,4 @@ macos/vendor/mediapipe/*.dylib
 macos/vendor/mediapipe/*.task
 macos/vendor/fixtures/
 macos/bench-results/
+__pycache__/
