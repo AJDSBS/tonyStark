@@ -45,6 +45,9 @@ public final class IntentEngine {
     }
     /// The latest aim sample for a display-rate renderer. Empty unless smoothing is on and aiming.
     public let cursorTrack = CursorTrack()
+    /// When true and smoothing is on, the engine leaves moving the pointer to a display-rate renderer that
+    /// reads `cursor(at:)`, so camera frames and screen refreshes do not both move it.
+    public var rendersCursorExternally = false
     private var cursorHold = CursorHold()
     private var activeRoute: Route?
     private var selector = RouteSelector()
@@ -147,9 +150,10 @@ public final class IntentEngine {
     // MARK: Cursor
 
     /// Where the pointer should be drawn at `time`: the latest aim carried forward by the look-ahead.
-    /// Nil when nothing is aimed or smoothing is `.legacy`.
+    /// Nil when nothing is aimed, a window is being dragged, or smoothing is `.legacy`.
     public func cursor(at time: Double) -> CGPoint? {
-        cursorTrack.position(at: time).map(layout.clamp)
+        guard dragAnchor == nil else { return nil }
+        return cursorTrack.position(at: time, maxAge: 0.3).map(layout.clamp)
     }
 
     private func resetCursorFilters() {
@@ -305,7 +309,7 @@ public final class IntentEngine {
         }
         let mode = cursorHold.isLocked ? "TARGET HELD" : live ? "LIVE" : "PREVIEW"
         presenter.showTarget(at: target, message: "\(layout.displayName(route.displayID))\n\(mode)", live: live)
-        if live { _ = executor.perform(.moveCursor(target)) }
+        if live, !(rendersCursorExternally && estimate != nil) { _ = executor.perform(.moveCursor(target)) }
         stampAction()
     }
 

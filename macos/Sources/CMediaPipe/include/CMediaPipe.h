@@ -20,7 +20,9 @@ typedef struct {
     TSHand hands[TS_MAX_HANDS];
 } TSHandResult;
 
-TSHandTracker *ts_hand_create(const char *library, const char *model, char *error, size_t capacity);
+#define TS_DELEGATE_CPU 1
+#define TS_DELEGATE_GPU 2
+TSHandTracker *ts_hand_create(const char *library, const char *model, int delegate, char *error, size_t capacity);
 int ts_hand_detect(TSHandTracker *tracker, const uint8_t *bgra, int width, int height,
                    int stride, int64_t timestamp_ms, TSHandResult *result, char *error, size_t capacity);
 void ts_hand_close(TSHandTracker *tracker);

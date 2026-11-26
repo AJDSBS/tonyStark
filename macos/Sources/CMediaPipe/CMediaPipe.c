@@ -63,7 +63,7 @@ void ts_hand_close(TSHandTracker *t) {
     free(t);
 }
 
-TSHandTracker *ts_hand_create(const char *library, const char *model, char *error, size_t capacity) {
+TSHandTracker *ts_hand_create(const char *library, const char *model, int delegate, char *error, size_t capacity) {
     TSHandTracker *t = calloc(1, sizeof(*t));
     if (!t) { message(error, capacity, "Could not allocate hand tracker"); return NULL; }
     t->library = dlopen(library, RTLD_NOW | RTLD_LOCAL);
@@ -79,7 +79,7 @@ TSHandTracker *ts_hand_create(const char *library, const char *model, char *erro
     LOAD(error_free, "MpErrorFree");
 #undef LOAD
     HandOptions options = {0};
-    options.base.path = model; options.base.fd = -1; options.base.delegate = 1; // CPU
+    options.base.path = model; options.base.fd = -1; options.base.delegate = delegate; // 1 CPU, 2 GPU in the 1.2.3 ABI
     options.mode = 2; options.num_hands = TS_MAX_HANDS; // VIDEO, monotonic timestamps
     options.detection = 0.45f; options.presence = 0.45f; options.tracking = 0.45f;
     char *detail = NULL;

@@ -4,32 +4,70 @@ import CoreGraphics
 import CoreImage
 import Diagnostics
 import Foundation
+import os
 
 /// A camera frame with its preview image. The image is for display only; gestures
-/// read `tracked`.
+/// read `tracked`. It is nil on frames that skipped the preview to save time.
 public struct CameraFrame {
     public let image: CGImage?
     public let tracked: HandFrame
 }
 
-/// Captures one AVFoundation camera and runs hand tracking on its capture queue.
+/// Captures one AVFoundation camera and runs hand tracking off the main thread.
+///
+/// Three stages are decoupled so that none can queue work behind a slower one. The capture queue only
+/// stamps and hands over the newest buffer. A worker runs inference on the newest buffer only and drops
+/// the rest. Another delivers the newest result to the main thread. Latency therefore stays at one frame
+/// of inference however slow the tracker or the main thread gets.
 public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    private struct Pending {
+        let pixels: CVPixelBuffer
+        let captured: Double
+    }
+
+    private static let log = Logger(subsystem: "tech.studyd.tonystark", category: "tracker")
     private let queue = DispatchQueue(label: "tonystark.camera", qos: .userInitiated)
+    private let inferenceQueue = DispatchQueue(label: "tonystark.inference", qos: .userInteractive)
     private let session = AVCaptureSession()
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var handTracker: MediaPipeTracker?
+    private var device: AVCaptureDevice?
     private var generation = 0
-    private var lastFrame = 0.0
+    private var lastAccepted = 0.0
+    private var lastPreview = 0.0
     private var deviceID = ""
+    private let settings = NSLock()
+    private var quality = CaptureQuality(resolution: .vga, maxFPS: 30, level: 0)
+    private var inference: LatestFrameWorker<Pending>!
+    private var delivery: LatestFrameWorker<CameraFrame>!
     public var onFrame: ((CameraFrame) -> Void)?
     public var onStatus: ((String) -> Void)?
     public var onFailure: ((String) -> Void)?
+    /// Which delegate runs the hand model, once the tracker has loaded.
+    public private(set) var trackerDelegate: DelegateOutcome?
 
-    public override init() { super.init() }
+    public override init() {
+        super.init()
+        inference = LatestFrameWorker<Pending>(queue: inferenceQueue) { [weak self] in self?.infer($0) }
+        delivery = LatestFrameWorker<CameraFrame>(queue: .main) { [weak self] in self?.onFrame?($0) }
+    }
 
     public static var devices: [AVCaptureDevice] {
         AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
                                          mediaType: .video, position: .unspecified).devices
+    }
+
+    /// Frames dropped because a newer one arrived before the previous finished, and frames processed.
+    public var throughput: (inference: FrameCounts, delivery: FrameCounts) { (inference.counts, delivery.counts) }
+
+    /// Applies a resolution and frame-rate budget now, on the running session if there is one.
+    public func setQuality(_ next: CaptureQuality) {
+        settings.lock()
+        let changed = next != quality
+        quality = next
+        settings.unlock()
+        guard changed else { return }
+        queue.async { [weak self] in self?.applyQuality() }
     }
 
     public func start(deviceID: String) {
@@ -48,21 +86,30 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
     }
 
+    private var currentQuality: CaptureQuality {
+        settings.lock(); defer { settings.unlock() }
+        return quality
+    }
+
     private func configure(deviceID: String, token: Int) {
         session.beginConfiguration()
         session.inputs.forEach { session.removeInput($0) }
         session.outputs.forEach { session.removeOutput($0) }
-        session.sessionPreset = .vga640x480
         do {
             guard let framework = Bundle.main.privateFrameworksURL,
                   let resources = Bundle.main.resourceURL else {
                 throw NSError(domain: "HandTracking", code: 1, userInfo: [NSLocalizedDescriptionKey: "Open the built Tony Stark.app bundle to load the 3D hand tracker."])
             }
-            handTracker = try MediaPipeTracker(libraryPath: framework.appendingPathComponent("libmediapipe.dylib").path,
-                                              modelPath: resources.appendingPathComponent("hand_landmarker.task").path)
+            let tracker = try MediaPipeTracker(libraryPath: framework.appendingPathComponent("libmediapipe.dylib").path,
+                                              modelPath: resources.appendingPathComponent("hand_landmarker.task").path,
+                                              delegate: .fromEnvironment())
+            handTracker = tracker
+            trackerDelegate = tracker.delegate
+            Self.log.info("hand tracker running on \(tracker.delegate.summary, privacy: .public)")
             guard let device = Self.devices.first(where: { $0.uniqueID == deviceID }) else {
                 throw NSError(domain: "Camera", code: 1, userInfo: [NSLocalizedDescriptionKey: "Selected camera is unavailable."])
             }
+            self.device = device
             let input = try AVCaptureDeviceInput(device: device)
             let output = AVCaptureVideoDataOutput()
             output.alwaysDiscardsLateVideoFrames = true
@@ -77,11 +124,14 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 connection.automaticallyAdjustsVideoMirroring = false
                 connection.isVideoMirrored = false
             }
+            applyPreset()
             session.commitConfiguration()
+            applyFrameRate()
             session.startRunning()
+            let backend = tracker.delegate.summary
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == token else { return }
-                self.onStatus?("Camera ready · 3D hand tracking. Calibrate aiming, then hold one pointing finger to arm.")
+                self.onStatus?("Camera ready · 3D hand tracking on \(backend). Calibrate aiming, then hold one pointing finger to arm.")
             }
         } catch {
             session.commitConfiguration()
@@ -92,31 +142,75 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
     }
 
+    /// Chooses the capture preset for the current quality, falling back to 640 × 480 when a camera lacks 720p.
+    private func applyPreset() {
+        let wanted: AVCaptureSession.Preset = currentQuality.resolution == .hd720 ? .hd1280x720 : .vga640x480
+        session.sessionPreset = session.canSetSessionPreset(wanted) ? wanted : .vga640x480
+    }
+
+    /// Asks the camera itself to deliver no more than the budgeted frame rate, which saves power as well as inference.
+    private func applyFrameRate() {
+        guard let device else { return }
+        let fps = currentQuality.maxFPS
+        let ranges = device.activeFormat.videoSupportedFrameRateRanges
+        guard let best = ranges.map(\.maxFrameRate).max(), best > 0 else { return }
+        let target = min(fps, best)
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(target.rounded()))
+        device.unlockForConfiguration()
+    }
+
+    private func applyQuality() {
+        guard session.isRunning else { return }
+        session.beginConfiguration()
+        applyPreset()
+        session.commitConfiguration()
+        applyFrameRate()
+    }
+
     public func stop() {
         generation += 1
-        queue.async { self.session.stopRunning(); self.handTracker = nil }
+        inference.discardPending(); delivery.discardPending()
+        queue.async { self.session.stopRunning(); self.handTracker = nil; self.device = nil }
     }
 
     public func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let now = MonotonicClock.now()
-        guard now - lastFrame > 1.0 / 24, let pixel = CMSampleBufferGetImageBuffer(buffer) else { return }
-        lastFrame = now
-        var timing = FrameTiming(captured: now)
-        let hands: [TrackedHand]
+        guard now - lastAccepted >= 1.0 / currentQuality.maxFPS - 0.002, let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
+        lastAccepted = now
+        // The buffer's own timestamp is when the camera captured it, which is earlier than now by the
+        // camera and driver delay. Look-ahead needs that delay, so use it when it is plausible.
+        let stamp = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(buffer))
+        let captured = stamp.isFinite && now - stamp >= 0 && now - stamp < 0.3 ? stamp : now
+        inference.submit(Pending(pixels: pixels, captured: captured))
+    }
+
+    private func infer(_ frame: Pending) {
+        guard let tracker = handTracker else { return }
+        var timing = FrameTiming(captured: frame.captured)
         timing.inferenceStarted = MonotonicClock.now()
+        let hands: [TrackedHand]
         do {
-            hands = try handTracker?.detect(pixelBuffer: pixel, time: now) ?? []
+            hands = try tracker.detect(pixelBuffer: frame.pixels, time: frame.captured)
         } catch {
             DispatchQueue.main.async { [weak self] in self?.onFailure?("3D hand tracking failed: \(error.localizedDescription)") }
             return
         }
         timing.inferenceFinished = MonotonicClock.now()
-        let ci = CIImage(cvPixelBuffer: pixel)
-        let image = context.createCGImage(ci, from: ci.extent)
-        let frame = CameraFrame(image: image, tracked: HandFrame(
-            source: deviceID, time: now, aspectRatio: Double(CVPixelBufferGetWidth(pixel)) / Double(max(1, CVPixelBufferGetHeight(pixel))),
-            hands: hands, timing: timing))
-        DispatchQueue.main.async { [weak self] in self?.onFrame?(frame) }
+        let image = timing.inferenceFinished! - lastPreview >= 1.0 / 20 ? previewImage(frame.pixels) : nil
+        if image != nil { lastPreview = timing.inferenceFinished! }
+        let width = CVPixelBufferGetWidth(frame.pixels), height = CVPixelBufferGetHeight(frame.pixels)
+        delivery.submit(CameraFrame(image: image, tracked: HandFrame(
+            source: deviceID, time: frame.captured, aspectRatio: Double(width) / Double(max(1, height)),
+            hands: hands, timing: timing)))
+    }
+
+    /// A 480-pixel-wide copy for the setup window, so a 720p capture costs the preview no more than 480p does.
+    private func previewImage(_ pixels: CVPixelBuffer) -> CGImage? {
+        var ci = CIImage(cvPixelBuffer: pixels)
+        let scale = min(1, 480 / ci.extent.width)
+        if scale < 1 { ci = ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
+        return context.createCGImage(ci, from: ci.extent)
     }
 }
 #endif

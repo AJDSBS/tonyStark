@@ -38,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     var calibrating = false
     var captureDeadline: Double?
     private var timer: Timer?
+    private let displayLoop = DisplayLoop()
+    private let power = PowerMonitor()
+    private var governor = QualityGovernor(requested: AppDelegate.requestedResolution)
+    private var lastRendered: CGPoint?
     private var globalKeys: Any?
     private var localKeys: Any?
     private var screenObserver: NSObjectProtocol?
@@ -65,11 +69,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     }
     var live: Bool { liveEnabled && control.isTrusted && !calibrating }
 
+    /// 640 × 480 unless the user opts in to 720p with `defaults write tech.studyd.tonystark captureResolution hd720`.
+    /// A 720p picture has a different field of view, so calibrate again after switching.
+    private static var requestedResolution: CaptureResolution {
+        CaptureResolution(rawValue: UserDefaults.standard.string(forKey: "captureResolution") ?? "") ?? .vga
+    }
+
     // MARK: Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         saved = calibrationStore.load()
         engine.latency = debug.latency
+        engine.rendersCursorExternally = true
+        hud.ringFollowsDisplayLoop = true
+        displayLoop.onRefresh = { [weak self] now in self?.refreshCursor(at: now) }
+        displayLoop.start()
+        power.onChange = { [weak self] in self?.updateCaptureQuality() }
         debug.report = { [weak self] message in self?.statusLabel.stringValue = message }
         debug.session = { [weak self] in self?.replaySession() }
         buildMenu()
@@ -112,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        control.release(); cameras.values.forEach { $0.stop() }; timer?.invalidate()
+        control.release(); cameras.values.forEach { $0.stop() }; timer?.invalidate(); displayLoop.stop()
         debug.stopRecording()
         if let globalKeys { NSEvent.removeMonitor(globalKeys) }
         if let localKeys { NSEvent.removeMonitor(localKeys) }
@@ -237,6 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let ids = Set(availableCalibrations.map(\.cameraID) + [selectedCameraID])
         for id in ids {
             let source = Camera()
+            source.setQuality(governor.quality)
             source.onFrame = { [weak self] frame in self?.receive(frame, cameraID: id) }
             source.onStatus = { [weak self] status in
                 guard let self, self.running else { return }
@@ -308,8 +324,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let now = MonotonicClock.now()
         tickCalibration(at: now)
         if running && !calibrating { engine.expire(at: now) }
+        updateCaptureQuality()
         updateGuide()
         debug.tick(at: now)
+    }
+
+    /// Runs on every screen refresh: places the ring and, when live, the pointer where the cursor track says it is now.
+    private func refreshCursor(at now: Double) {
+        guard let point = engine.cursor(at: now), point != lastRendered else { return }
+        lastRendered = point
+        if hud.overlay.isVisible { hud.overlay.move(to: point) }
+        if live { _ = control.perform(.moveCursor(point)) }
+    }
+
+    /// Steps the capture resolution and frame rate down when the Mac runs hot or in Low Power Mode, and back up when it recovers.
+    private func updateCaptureQuality() {
+        let before = governor.level
+        let quality = governor.update(thermal: power.thermal, lowPowerMode: power.lowPowerMode, at: MonotonicClock.now())
+        cameras.values.forEach { $0.setQuality(quality) }
+        guard quality.level != before, running else { return }
+        statusLabel.stringValue = quality.level == 0
+            ? "Capture is back to full quality."
+            : "The Mac is \(power.lowPowerMode ? "in Low Power Mode" : "running hot"), so capture is reduced to \(quality.resolution.width) × \(quality.resolution.height) at \(Int(quality.maxFPS)) fps."
     }
 
     private func receive(_ frame: CameraFrame, cameraID: String) {

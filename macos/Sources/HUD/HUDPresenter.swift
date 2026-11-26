@@ -24,8 +24,11 @@ public final class HUDPresenter: IntentPresenter {
         closeTabStatus.isHidden = false
     }
     public func hideCloseTabStatus() { closeTabStatus.isHidden = true }
+    /// Set when a display-rate loop positions the ring, so camera frames only update its caption.
+    public var ringFollowsDisplayLoop = false
+
     public func showTarget(at point: CGPoint, message: String, live: Bool) {
-        overlay.show(at: point, message: message, live: live)
+        overlay.show(at: point, message: message, live: live, moves: !ringFollowsDisplayLoop || !overlay.isVisible)
     }
     public func hideTarget() { overlay.hide() }
 }

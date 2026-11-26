@@ -32,10 +32,15 @@ public final class TargetOverlay {
         label.textColor = .systemCyan; label.frame = NSRect(x: 0, y: 0, width: 260, height: 32)
         panel.contentView?.addSubview(label)
     }
-    public func show(at point: CGPoint, message: String, live: Bool) {
+    public var isVisible: Bool { panel.isVisible }
+    /// Moves the ring without touching its caption, cheap enough to call on every screen refresh.
+    public func move(to point: CGPoint) {
         // Quartz is top-left based; AppKit is bottom-left based relative to the primary display.
         let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
         panel.setFrameOrigin(NSPoint(x: point.x - 130, y: primaryHeight - point.y - 60))
+    }
+    public func show(at point: CGPoint, message: String, live: Bool, moves: Bool = true) {
+        if moves { move(to: point) }
         label.textColor = live ? .systemGreen : .systemCyan
         badge.color = label.textColor ?? .systemCyan
         label.stringValue = message

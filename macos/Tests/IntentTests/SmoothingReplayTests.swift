@@ -32,6 +32,30 @@ final class SmoothingReplayTests: XCTestCase {
         XCTAssertNil(engine.engine.cursor(at: last + 1), "the hand was lost, so there is no cursor to draw")
     }
 
+    func testAStaleCursorDrawsNothing() throws {
+        let recording = pointing(seconds: 1.5) { _ in Point(0.5, 0.5) }
+        let (engine, _) = replay(recording, smoothing: .smooth(.standard))
+        let last = recording.frames.last!.time
+        XCTAssertNotNil(engine.engine.cursor(at: last + 0.2))
+        XCTAssertNil(engine.engine.cursor(at: last + 0.4), "no frames for 0.4 s: the hand is gone, so the pointer must not keep being placed")
+    }
+
+    func testADisplayRateRendererTakesOverMovingThePointerOnlyWhenSmoothing() {
+        let recording = pointing(seconds: 1.5) { t in Point(0.4 + 0.1 * t, 0.5) }
+        func moves(_ smoothing: CursorSmoothing) -> Int {
+            let engine = ReplayEngine(session: .standard(cameraID: "cam"), smoothing: smoothing)
+            engine.engine.rendersCursorExternally = true
+            var next = recording.frames[0].time + Replay.tick
+            for frame in recording.frames {
+                while next < frame.time { engine.expire(wall: next); next += Replay.tick }
+                engine.process(frame, wall: frame.time)
+            }
+            return engine.commands.filter { if case .moveCursor = $0.command { return true } else { return false } }.count
+        }
+        XCTAssertEqual(moves(.smooth(.standard)), 0, "the renderer moves the pointer, so the engine must not as well")
+        XCTAssertGreaterThan(moves(.legacy), 10, "without smoothing there is no renderer and the engine still moves the pointer")
+    }
+
     func testLegacySmoothingLeavesTheTrackEmptyAndTheCommandsAsBefore() {
         let recording = pointing(seconds: 1.5) { t in Point(0.4 + 0.1 * t, 0.5) }
         let (legacy, legacyCommands) = replay(recording, smoothing: .legacy)

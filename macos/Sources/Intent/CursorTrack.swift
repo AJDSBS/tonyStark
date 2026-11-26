@@ -47,10 +47,11 @@ public final class CursorTrack: @unchecked Sendable {
         return sample != nil
     }
 
-    /// Where to draw the cursor at `time`, or nil when nothing is being aimed.
-    public func position(at time: Double) -> CGPoint? {
+    /// Where to draw the cursor at `time`, or nil when nothing is being aimed. A sample older than `maxAge`
+    /// seconds is a hand that left or a stalled camera, so it counts as nothing aimed.
+    public func position(at time: Double, maxAge: Double = .infinity) -> CGPoint? {
         lock.lock(); let s = sample, p = prediction; lock.unlock()
-        guard let s else { return nil }
+        guard let s, time - s.time <= maxAge else { return nil }
         guard p.enabled else { return s.position }
         let horizon = min(p.maxHorizon, max(0, time - s.time) + s.lag)
         let speed = hypot(s.velocity.x, s.velocity.y)

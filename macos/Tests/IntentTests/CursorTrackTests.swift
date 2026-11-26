@@ -15,6 +15,14 @@ final class CursorTrackTests: XCTestCase {
         XCTAssertNil(track.position(at: 5))
     }
 
+    func testASampleOlderThanTheMaximumAgeDrawsNothing() {
+        let track = CursorTrack(prediction: prediction)
+        track.update(position: CGPoint(x: 5, y: 5), velocity: .zero, lag: 0, at: 1)
+        XCTAssertNotNil(track.position(at: 1.29, maxAge: 0.3))
+        XCTAssertNil(track.position(at: 1.31, maxAge: 0.3))
+        XCTAssertNotNil(track.position(at: 9), "no limit by default")
+    }
+
     func testTheSampleIsCarriedForwardAlongItsVelocityForTheTimeSinceCapture() {
         let track = CursorTrack(prediction: prediction)
         track.update(position: CGPoint(x: 100, y: 50), velocity: CGPoint(x: 600, y: -300), lag: 0.01, at: 2)
