@@ -10,6 +10,8 @@ public enum ReplayDetectorTraining {
         public var features: [Double]
         public var replay: Bool
         public var id: String
+
+        public init(features: [Double], replay: Bool, id: String) { self.features = features; self.replay = replay; self.id = id }
     }
 
     public static let liveRoles: Set<String> = ["owner", "impostor", "hard_impostor", "enroll", "wake_negative", "cohort"]
