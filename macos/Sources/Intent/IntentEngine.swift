@@ -54,9 +54,9 @@ public final class IntentEngine {
     /// calibrating, the frame stops there and no command can result.
     public func process(_ frame: HandFrame, observed: (HandObservation) -> Void = { _ in }) {
         timing = frame.timing
-        timing.gestureStarted = Clock.now()
+        timing.gestureStarted = MonotonicClock.now()
         defer {
-            timing.gestureFinished = Clock.now()
+            timing.gestureFinished = MonotonicClock.now()
             latency?.record(timing)
         }
         let cameraID = frame.source
@@ -238,7 +238,7 @@ public final class IntentEngine {
 
     /// Marks the current frame as having produced an action. In preview this is the
     /// moment the command would have been sent, so latency can be measured without live control.
-    private func stampAction() { timing.actionDispatched = Clock.now() }
+    private func stampAction() { timing.actionDispatched = MonotonicClock.now() }
 
     private func aim(_ point: Point, at now: Double) {
         guard let route = activeRoute, let mapped = route.mapping.map(point), let r = layout.bounds(of: route.displayID) else { return }

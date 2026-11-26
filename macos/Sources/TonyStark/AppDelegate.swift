@@ -149,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
 
     func updateGuide() {
         setup.update(GuideState(
-            now: Clock.now(), poseSeen: poseSeen, poseSeenAt: poseSeenAt, previewHandCount: previewHandCount,
+            now: MonotonicClock.now(), poseSeen: poseSeen, poseSeenAt: poseSeenAt, previewHandCount: previewHandCount,
             partialHand: partialHand, calibrating: calibrating, capturedTargets: calibrationCamera.count,
             captureDeadline: captureDeadline, captureNote: captureNote, noCameras: devices.isEmpty,
             noCalibrations: availableCalibrations.isEmpty, hasSelectedCalibration: selectedCalibration != nil,
@@ -233,7 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private func startCameras() {
         guard let selectedCameraID else { return }
         cameraProblem = ""; cameraReady = false; previewConfirmed = false
-        running = true; startedAt = Clock.now()
+        running = true; startedAt = MonotonicClock.now()
         let ids = Set(availableCalibrations.map(\.cameraID) + [selectedCameraID])
         for id in ids {
             let source = Camera()
@@ -305,7 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         control.rememberFrontBrowser()
         setup.permissionLabel.textColor = trusted ? .systemGreen : .systemOrange
         if liveEnabled && !trusted { pause(); statusLabel.stringValue = "Accessibility access was removed. Control paused." }
-        let now = Clock.now()
+        let now = MonotonicClock.now()
         tickCalibration(at: now)
         if running && !calibrating { engine.expire(at: now) }
         updateGuide()
@@ -314,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
 
     private func receive(_ frame: CameraFrame, cameraID: String) {
         let tracked = frame.tracked
-        guard running, tracked.time >= startedAt, Clock.now() - tracked.time < 0.25 else { return }
+        guard running, tracked.time >= startedAt, MonotonicClock.now() - tracked.time < 0.25 else { return }
         debug.recorder?.append(tracked)
         if cameraID == selectedCameraID { setup.preview.frameData = frame; cameraReady = true }
         engine.process(tracked) { observation in

@@ -28,7 +28,7 @@ public final class TimingLog: @unchecked Sendable {
 
     /// Logs `snapshot` at most once per interval; returns whether it wrote.
     @discardableResult
-    public func report(_ snapshot: LatencySnapshot, at now: Double = Clock.now()) -> Bool {
+    public func report(_ snapshot: LatencySnapshot, at now: Double = MonotonicClock.now()) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard snapshot.frames > 0, now - lastWrite >= interval else { return false }
         lastWrite = now

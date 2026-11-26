@@ -1,7 +1,7 @@
 import Foundation
 
 /// Monotonic seconds, the clock every pipeline stage stamps with.
-public enum Clock {
+public enum MonotonicClock {
     public static func now() -> Double { ProcessInfo.processInfo.systemUptime }
 }
 

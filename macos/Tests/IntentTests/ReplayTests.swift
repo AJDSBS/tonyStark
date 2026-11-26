@@ -139,7 +139,7 @@ final class ReplayTests: XCTestCase {
         let engine = IntentEngine(context: context, executor: recorder, presenter: presenter, layout: session.layout)
         let monitor = LatencyMonitor()
         engine.latency = monitor
-        var script = SyntheticRecording(start: Clock.now() - 2)
+        var script = SyntheticRecording(start: MonotonicClock.now() - 2)
         script.hold(1.0) { _ in [SyntheticHand.hand(.point, at: self.center)] }
         for frame in script.frames { engine.process(frame) }
         let snapshot = monitor.snapshot()

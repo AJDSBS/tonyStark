@@ -1,4 +1,5 @@
 import AppKit
+import Diagnostics
 import Foundation
 import Gestures
 import Perception
@@ -33,7 +34,7 @@ extension AppDelegate {
 
     @objc func captureTarget() {
         guard calibrating, captureDeadline == nil else { return }
-        captureDeadline = Clock.now() + 3
+        captureDeadline = MonotonicClock.now() + 3
         captureNote = ""
         setup.captureButton.isEnabled = false
         updateGuide()

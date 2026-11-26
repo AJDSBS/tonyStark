@@ -98,19 +98,19 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
 
     public func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        let now = Clock.now()
+        let now = MonotonicClock.now()
         guard now - lastFrame > 1.0 / 24, let pixel = CMSampleBufferGetImageBuffer(buffer) else { return }
         lastFrame = now
         var timing = FrameTiming(captured: now)
         let hands: [TrackedHand]
-        timing.inferenceStarted = Clock.now()
+        timing.inferenceStarted = MonotonicClock.now()
         do {
             hands = try handTracker?.detect(pixelBuffer: pixel, time: now) ?? []
         } catch {
             DispatchQueue.main.async { [weak self] in self?.onFailure?("3D hand tracking failed: \(error.localizedDescription)") }
             return
         }
-        timing.inferenceFinished = Clock.now()
+        timing.inferenceFinished = MonotonicClock.now()
         let ci = CIImage(cvPixelBuffer: pixel)
         let image = context.createCGImage(ci, from: ci.extent)
         let frame = CameraFrame(image: image, tracked: HandFrame(
