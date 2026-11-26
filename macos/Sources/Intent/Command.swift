@@ -14,6 +14,7 @@ import Foundation
 /// | Clap twice; two fists → two palms; fist, then held palm | `missionControl`          |
 /// | Two palms → two fists                     | `closeBrowserTab` (tab, or window if repeated) |
 /// | Three-finger pinch, move, open            | `grabWindow`, `dragWindow`, `releaseWindow` |
+/// | Owner's voice ("Jarvis, …"), see Voice    | `spoken`, and `scroll`, `click`, `missionControl` |
 public enum Command: Equatable {
     case moveCursor(CGPoint)
     case scroll(Int32, at: CGPoint)
@@ -25,6 +26,7 @@ public enum Command: Equatable {
     case releaseWindow
     case clearSelection
     case closeBrowserTab
+    case spoken(SpokenCommand)
 }
 
 public enum CommandOutcome: Equatable {

@@ -47,6 +47,8 @@ public final class DesktopActions: CommandExecutor {
             control.clearSelection()
         case .closeBrowserTab:
             return startBrowserClose()
+        case .spoken(let spoken):
+            return control.perform(spoken)
         }
         return .done
     }

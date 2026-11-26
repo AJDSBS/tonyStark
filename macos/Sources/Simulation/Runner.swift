@@ -68,6 +68,7 @@ public struct RunResult {
             case .grabWindow: name = "grab"
             case .dragWindow: name = "drag"
             case .closeBrowserTab: name = "closeBrowserTab"
+            case .spoken: name = "spoken"
             case .releaseWindow, .clearSelection: continue
             }
             if out.last == name, ["moveCursor", "scroll", "drag"].contains(name) { continue }
