@@ -12,7 +12,7 @@ var targets: [Target] = [
     .target(name: "Settings", dependencies: ["Gestures", "Intent"]),
     .target(name: "Onboarding", dependencies: ["Gestures", "Perception"]),
     .target(name: "Simulation", dependencies: ["Gestures", "Intent", "Onboarding", "Perception"]),
-    .target(name: "Voice", dependencies: ["Diagnostics", "Intent", "Perception"]),
+    .target(name: "Voice", dependencies: ["Diagnostics", "Intent", "Perception"], exclude: ["README.md", "LICENSING.md"]),
     .target(name: "VoiceSimulation", dependencies: ["Intent", "Perception", "Simulation", "Voice"]),
     .executableTarget(name: "ReplayTool", dependencies: ["Intent", "Perception"]),
     .executableTarget(name: "BenchTool", dependencies: ["Simulation", "VoiceSimulation"]),
@@ -30,12 +30,18 @@ var products: [Product] = [
     .executable(name: "tonystark-bench", targets: ["BenchTool"])
 ]
 
+var dependencies: [Package.Dependency] = []
+
 #if os(macOS)
+dependencies.append(.package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "1.1.1"))
 targets += [
     .target(name: "Actions", dependencies: ["Gestures", "Intent", "Perception"]),
     .target(name: "HUD", dependencies: ["Diagnostics", "Intent", "Perception"]),
+    .target(name: "VoiceMac", dependencies: [
+        "Actions", "Diagnostics", "Intent", "Perception", "Voice", .product(name: "WhisperKit", package: "WhisperKit")
+    ]),
     .executableTarget(name: "TonyStark", dependencies: [
-        "Actions", "Diagnostics", "Gestures", "HUD", "Intent", "Onboarding", "Perception", "Settings"
+        "Actions", "Diagnostics", "Gestures", "HUD", "Intent", "Onboarding", "Perception", "Settings", "VoiceMac"
     ])
 ]
 products.append(.executable(name: "TonyStark", targets: ["TonyStark"]))
@@ -45,6 +51,7 @@ let package = Package(
     name: "TonyStark",
     platforms: [.macOS(.v14)],
     products: products,
+    dependencies: dependencies,
     targets: targets,
     swiftLanguageModes: [.v5]
 )

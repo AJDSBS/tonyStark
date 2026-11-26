@@ -7,6 +7,7 @@ import HUD
 import Intent
 import Perception
 import Settings
+import VoiceMac
 
 /// The composition root. It builds the modules, wires them together, and owns the
 /// session: which cameras run, whether live control is on, and where setup stands.
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     var desktop = Desktop()
     private(set) lazy var control = DesktopActions(isLive: { [unowned self] in self.live })
     lazy var engine = IntentEngine(context: self, executor: control, presenter: hud, layout: desktop)
+    private(set) lazy var voice = VoiceController(executor: control)
     lazy var setup = SetupWindow(actions: self, hud: hud)
 
     var saved: [SavedCalibration] = []
@@ -128,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
         updateGuide()
         setup.show()
+        if voice.isEnrolled { voice.start() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
