@@ -39,7 +39,7 @@ public final class AppSession {
     /// The mouth openings the face tracker reports, which voice compares with what it hears to tell a person from a recording.
     public let mouth = MouthActivityRecorder()
     /// The face tracker runs at about 12 Hz and skips frames when the CPU is busy, so a face this old still counts while screens are placed.
-    static let calibrationFaceMaximumAge = 0.2
+    static let calibrationFaceMaximumAge = 0.15
     public private(set) var stage = Stage.idle
     public private(set) var onboarding: OnboardingController?
     public private(set) var screenCalibration: ScreenCalibrationSession?
