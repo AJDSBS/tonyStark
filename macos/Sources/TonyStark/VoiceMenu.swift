@@ -9,9 +9,9 @@ import VoiceMac
 /// gesture. Voice stays off at launch unless an owner is enrolled and listening was left on;
 /// nothing here asks for a permission or uses the network until the owner picks a menu item.
 ///
-/// Confirm fallback: the gesture engine does not call `confirmation.respond` yet, so while a
-/// risky command waits, Return confirms and Esc declines, from any app. The two keys are taken
-/// as global hot keys only for that wait, so the key press never reaches the frontmost app.
+/// Confirm: while a risky command waits, an open palm confirms and a fist declines (the gesture engine
+/// answers through `AppSession`). Return and Esc stay as the accessible alternative, from any app. The two
+/// keys are taken as global hot keys only for that wait, so the key press never reaches the frontmost app.
 final class VoiceMenu: NSObject, NSMenuDelegate {
     private let voice: VoiceController
     private let status: () -> NSTextField

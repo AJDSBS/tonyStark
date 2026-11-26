@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Actions
+import AppCore
 import Diagnostics
 import Gestures
 import HUD
@@ -9,7 +10,9 @@ import Intent
 import Perception
 import Plugins
 import Settings
+import Spatial
 import Updates
+import Voice
 import VoiceMac
 
 /// The composition root. It builds the modules, wires them together, and owns the
@@ -20,25 +23,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private let hud = HUDPresenter()
     let holo = HologramHUD()
     var hologramSettings = HologramSettings()
-    let pluginRegistry = PluginRegistry()
     private lazy var viewingAngle = ViewingAngleHUD(hud: hud, hologram: holo)
     private let debug = DebugTools()
     private let updates = UpdatesMenu()
     private let diagnostics = DiagnosticsController()
-    private let calibrationStore = CalibrationStore()
+    let calibrationStore = CalibrationStore()
     let profileStore = ProfileStore()
     var interaction = InteractionProfile.standard
     var desktop = Desktop()
     private(set) lazy var control = DesktopActions(isLive: { [unowned self] in self.live })
     private lazy var pluginEffects = AppPluginEffects(status: { [unowned self] in self.statusLabel })
-    private lazy var pluginHost = PluginHost(registry: pluginRegistry, effects: pluginEffects)
-    private lazy var executor: PluginDispatchingExecutor = {
-        let executor = PluginDispatchingExecutor(wrapping: control, host: pluginHost)
-        executor.onReport = { [weak self] report in DispatchQueue.main.async { self?.statusLabel.stringValue = report.summary } }
-        return executor
-    }()
-    lazy var engine = IntentEngine(context: self, executor: executor, presenter: HologramPresenter(wrapping: hud, hud: holo), layout: desktop)
+    /// Everything built from the portable modules: the plugin host and executor, the gesture engine, and the session that joins
+    /// onboarding, "where are your screens", spatial pointing, voice presence and the confirm gesture to them. The headless
+    /// app-path test builds the same object.
+    private(set) lazy var composition = AppComposition(
+        context: self, commands: control, presenter: HologramPresenter(wrapping: hud, hud: holo), layout: desktop,
+        displays: QuartzDisplaySizes(), store: UserDefaults.standard, effects: pluginEffects,
+        desktopSignature: { [unowned self] in self.desktop.signature })
+    var engine: IntentEngine { composition.engine }
+    var session: AppSession { composition.session }
+    var pluginRegistry: PluginRegistry { composition.registry }
     private(set) lazy var voice = VoiceController(executor: control)
+    lazy var guided = GuidedSetupWindow(app: self)
+    var helpWindow: HelpWindow?
     private lazy var voiceMenu = VoiceMenu(voice: voice, status: { [unowned self] in self.statusLabel })
     lazy var setup = SetupWindow(actions: self, hud: hud)
 
@@ -83,13 +90,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     var isLive: Bool { live }
     var isCalibrating: Bool { calibrating }
     var pinchSensitivity: Double { setup.sensitivity.doubleValue }
-    var routes: [Route] { availableCalibrations.map(\.route) }
-    var radialMenuItems: [RadialMenuItem] { RadialMenuItem.defaults + pluginRegistry.radialItems }
+    var routes: [Route] { availableCalibrations.map(\.route) + session.provisionalRoutes }
+    var radialMenuItems: [RadialMenuItem] { composition.radialMenuItems }
+    var helpLines: [String] { composition.voiceEnabled = voice.isEnrolled; return composition.helpLines() }
     var selectedCameraID: String? {
         let index = cameraPicker.indexOfSelectedItem
         return devices.indices.contains(index) ? devices[index].uniqueID : nil
     }
     var live: Bool { liveEnabled && control.isTrusted && !calibrating }
+    var governorResolution: CaptureResolution { governor.quality.resolution }
 
     /// 640 × 480 unless the user opts in to 720p with `defaults write tech.studyd.tonystark captureResolution hd720`.
     /// A 720p picture has a different field of view, so calibrate again after switching.
@@ -110,6 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         interaction = profileStore.loadOrDefault(hasEarlierCalibration: !saved.isEmpty)
         engine.profile = interaction
         engine.latency = debug.latency
+        connectSession()
+        voice.grammarRules = { [unowned self] in self.composition.pluginGrammarRules }
         hologramSettings = HologramSettingsStore().load()
         applyHologramSettings()
         pluginRegistry.grants = PluginGrantStore().load()
@@ -148,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
             self.displayPicker.removeAllItems()
             self.displayPicker.addItems(withTitles: self.desktop.ids.map(self.desktop.displayName))
             self.restoreCalibration()
+            self.syncSessionCamera()
             self.statusLabel.stringValue = "Display arrangement changed. Check or repeat calibration before enabling control."
         }
         for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
@@ -157,8 +169,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
         updateGuide()
-        setup.show()
         voiceMenu.start()
+        if saved.isEmpty, !devices.isEmpty { beginGuidedSetup() } else { setup.show() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -189,6 +201,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let hologramMenu = NSMenuItem(title: "Hologram", action: nil, keyEquivalent: "")
         hologramMenu.submenu = makeHologramMenu()
         menuBar.addItem(hologramMenu)
+        let setupMenu = NSMenuItem(title: "Setup", action: nil, keyEquivalent: "")
+        setupMenu.submenu = makeSetupMenu()
+        menuBar.addItem(setupMenu)
         let pluginsMenu = NSMenuItem(title: "Plugins", action: nil, keyEquivalent: "")
         pluginsMenu.submenu = makePluginsMenu()
         menuBar.addItem(pluginsMenu)
@@ -201,7 +216,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let diagnosticsMenu = NSMenuItem(title: "Diagnostics", action: nil, keyEquivalent: "")
         diagnosticsMenu.submenu = diagnostics.makeMenu()
         menuBar.addItem(diagnosticsMenu)
+        let helpMenu = NSMenuItem(title: "Help", action: nil, keyEquivalent: "")
+        helpMenu.submenu = makeHelpMenu()
+        menuBar.addItem(helpMenu)
         NSApp.mainMenu = menuBar
+        NSApp.helpMenu = helpMenu.submenu
     }
 
     /// The screens and calibration a replay needs to reproduce the current session.
@@ -292,11 +311,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     }
     private func stopCameras() {
         running = false
+        if session.stage != .idle { cancelGuidedSetup() }
         cameraReady = false; poseSeen = nil; poseSeenAt = 0
         cameras.values.forEach { $0.stop() }; cameras.removeAll()
         engine.resetRouting(); setup.preview.frameData = nil; setup.startButton.title = "Start cameras"
     }
-    private func startCameras() {
+    func startCameras() {
         guard let selectedCameraID else { return }
         cameraProblem = ""; cameraReady = false; previewConfirmed = false
         running = true; startedAt = MonotonicClock.now()
@@ -306,7 +326,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
             source.setQuality(governor.quality)
             source.onFrame = { [weak self] frame in self?.receive(frame, cameraID: id) }
             source.onFace = { [weak self] face in
-                DispatchQueue.main.async { if let self, self.running, id == self.selectedCameraID { self.viewingAngle.update(face) } }
+                DispatchQueue.main.async {
+                    guard let self, self.running, id == self.selectedCameraID else { return }
+                    self.viewingAngle.update(face)
+                    self.session.receive(face: face, at: face?.time ?? MonotonicClock.now())
+                }
             }
             source.onStatus = { [weak self] status in
                 guard let self, self.running else { return }
@@ -322,6 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
             cameras[id] = source; source.start(deviceID: id)
         }
         if let selected = cameras[selectedCameraID] { voice.presence = selected.facePresence }
+        syncSessionCamera()
         voice.camera = { [weak self] in self?.running == true ? .running : .unavailable }
         setup.startButton.title = "Stop cameras"
     }
@@ -379,6 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         if liveEnabled && !trusted { pause(); statusLabel.stringValue = "Accessibility access was removed. Control paused." }
         let now = MonotonicClock.now()
         tickCalibration(at: now)
+        session.tick(now: now)
         if running && !calibrating { engine.expire(at: now) }
         updateCaptureQuality()
         updateGuide()
@@ -409,7 +435,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         guard running, tracked.time >= startedAt, MonotonicClock.now() - tracked.time < 0.25 else { return }
         debug.recorder?.append(tracked)
         if cameraID == selectedCameraID { setup.preview.frameData = frame; cameraReady = true }
-        engine.process(tracked) { observation in
+        let observe: (HandObservation) -> Void = { [self] observation in
             let sample = observation.sample
             if cameraID == selectedCameraID {
                 if calibrating { frames.append(CalibrationFrame(time: tracked.time, hand: sample)) }
@@ -423,5 +449,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
                 hud.gestureLabel.stringValue = "CALIBRATING · \(observation.handCount == 2 ? "USE ONE HAND" : pose) · 3D · PREVIEW"
             }
         }
+        if cameraID == selectedCameraID { session.receive(tracked, observed: observe) } else { engine.process(tracked, observed: observe) }
     }
 }

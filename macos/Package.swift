@@ -37,6 +37,7 @@ var targets: [Target] = [
     .testTarget(name: "PluginsTests", dependencies: ["Plugins", "HologramSimulation", "Intent", "Gestures"]),
     .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception", "Spatial"]),
     .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
+    .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "Simulation", "SpatialSimulation", "VoiceSimulation", "Voice", "Plugins", "Settings", "Spatial", "Onboarding", "Intent", "Gestures", "Perception"]),
     .testTarget(name: "VoiceTests", dependencies: ["Voice", "VoiceSimulation", "Intent", "Perception"])
 ]
 var products: [Product] = [
@@ -58,7 +59,7 @@ targets += [
         "Actions", "Diagnostics", "Intent", "Perception", "Voice", .product(name: "WhisperKit", package: "WhisperKit")
     ]),
     .executableTarget(name: "TonyStark", dependencies: [
-        "Actions", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates", "Voice", "VoiceMac",
+        "Actions", "AppCore", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates", "Voice", "VoiceMac",
         .product(name: "Sparkle", package: "Sparkle")
     ])
 ]

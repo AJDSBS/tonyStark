@@ -117,6 +117,7 @@ extension AppDelegate {
         grants.allowed[pair[0]] = allowed
         pluginRegistry.grants = grants
         PluginGrantStore().save(grants)
+        voice.refreshGrammar()
     }
 
     func refreshHologramMenu(_ menu: NSMenu) {

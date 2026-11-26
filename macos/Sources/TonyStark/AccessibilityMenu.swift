@@ -65,6 +65,7 @@ extension AppDelegate: NSMenuDelegate {
         switch menu.title {
         case "Hologram": refreshHologramMenu(menu); return
         case "Plugins": refreshPluginsMenu(menu); return
+        case "Pointing": refreshPointingMenu(menu); return
         case "Accessibility": break
         default: return
         }

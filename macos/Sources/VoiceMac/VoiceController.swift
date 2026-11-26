@@ -35,6 +35,8 @@ public final class VoiceController {
     public var onEvent: ((VoiceEvent, Double) -> Void)?
     public let confirmation = ManualConfirmation()
     public let pointing = PointingHistory()
+    /// The extra grammar rules to add to the built-in ones (the app passes one per allowed plugin phrase), read when listening starts and by `refreshGrammar()`.
+    public var grammarRules: () -> [GrammarRule] = { [] }
     public var presence: FacePresenceProviding
     public var camera: () -> FaceCameraStatus
     public var authorizer = CommandAuthorizer() { didSet { pipeline?.authorizer = authorizer } }
@@ -62,6 +64,9 @@ public final class VoiceController {
             authorizer.presence.mode = mode
         }
     }
+
+    /// Rebuilds the grammar after the rules changed, for example when the user allowed or revoked a plugin.
+    public func refreshGrammar() { pipeline?.grammar = CommandGrammar(extraRules: grammarRules()) }
 
     public var isEnrolled: Bool { (try? store.load()) != nil }
 
@@ -103,6 +108,7 @@ public final class VoiceController {
                                      presence: CurrentPresence { [weak self] in self?.presence },
                                      camera: { [weak self] in self?.camera() ?? .unavailable }, pointing: pointing,
                                      confirmation: confirmation, speech: speech, executor: executor)
+        pipeline.grammar = CommandGrammar(extraRules: grammarRules())
         pipeline.onEvent = { [weak self] event, time in self?.onEvent?(event, time) }
         microphone.onFrame = { [weak pipeline] frame in pipeline?.process(frame) }
         do {

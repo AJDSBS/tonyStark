@@ -168,11 +168,11 @@ public struct Sensor {
         return TrackedFace(landmarks: points, transform: transform)
     }
 
-    /// The hand tracker's output for a pointing hand whose index fingertip is at `tip` and points along
+    /// The hand tracker's output for a hand in `pose` (pointing by default) whose index fingertip is at `tip` and points along
     /// `direction`, or nil when it is dropped or out of view.
-    public mutating func observeHand(tip: Vec3, direction: Vec3, user: TrueUser) -> TrackedHand? {
+    public mutating func observeHand(tip: Vec3, direction: Vec3, user: TrueUser, pose: HandPoseBlend = .point) -> TrackedHand? {
         guard !random.chance(hand.dropRate + hand.missRate) else { return nil }
-        let model = HandModel.landmarks(.point, shape: HandShape(scale: user.handScale, handedness: .right))
+        let model = HandModel.landmarks(pose, shape: HandShape(scale: user.handScale, handedness: .right))
         let y = direction.normalized
         let z = (Vec3(0, 1, 0) - y * y.dot(Vec3(0, 1, 0))).normalized
         let x = y.cross(z)

@@ -153,6 +153,7 @@ public final class AppSession {
 
     private func driveOnboarding(_ frame: HandFrame) {
         guard let onboarding else { return }
+        if onboarding.step == .camera { onboarding.cameraReady(at: frame.time); onChange?() }
         var features: PoseFeatures?, aim: Point?
         if frame.hands.count == 1 {
             let geometry = SpatialHandGeometry(image: frame.hands[0].image, world: frame.hands[0].world)
