@@ -258,6 +258,15 @@ public final class VoicePipeline {
         }
     }
 
+    /// Opens a guest session the owner granted outside speech, such as from the menu bar.
+    @discardableResult
+    public func startGuestSession(duration: Double) -> GuestSession {
+        let session = GuestSession(started: clock(), duration: duration, policy: authorizer.guest)
+        guestSession = session
+        emit(.guestSession(session))
+        return session
+    }
+
     /// Ends any guest session at once.
     public func endGuestSession() {
         guestSession = nil
@@ -568,9 +577,7 @@ public final class VoicePipeline {
         }
         switch meta {
         case .startGuestSession(let seconds):
-            let session = GuestSession(started: clock(), duration: seconds, policy: authorizer.guest)
-            guestSession = session
-            emit(.guestSession(session))
+            let session = startGuestSession(duration: seconds)
             say("Guest mode is on for \(Int(((session.expires - session.started) / 60).rounded())) minutes.")
         case .endGuestSession:
             endGuestSession()

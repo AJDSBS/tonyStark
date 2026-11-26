@@ -57,7 +57,7 @@ targets += [
         "Actions", "Diagnostics", "Intent", "Perception", "Voice", .product(name: "WhisperKit", package: "WhisperKit")
     ]),
     .executableTarget(name: "TonyStark", dependencies: [
-        "Actions", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates", "VoiceMac",
+        "Actions", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates", "Voice", "VoiceMac",
         .product(name: "Sparkle", package: "Sparkle")
     ])
 ]

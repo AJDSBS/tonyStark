@@ -14,8 +14,10 @@ import Voice
 ///
 /// Integration seams for the rest of the app:
 /// - `makeEnrollment()` returns the view model the setup flow hosts.
-/// - `confirmation.respond(.confirmed / .declined, at:)` is called by the gesture engine.
+/// - `confirmation.respond(.confirmed / .declined, at:)` is called by the gesture engine. Until it
+///   is, the Voice menu's Return/Esc fallback calls it (TonyStark/VoiceMenu.swift).
 /// - `presence` and `camera` come from the face tracker (until then nothing that needs a face runs).
+///   Both are read at every check, so cameras started after listening still count.
 /// - `pointing` is fed with the cursor the gesture engine drives; the controller samples the mouse.
 public final class VoiceController {
     public enum Status: Equatable {
@@ -35,7 +37,15 @@ public final class VoiceController {
     public let pointing = PointingHistory()
     public var presence: FacePresenceProviding
     public var camera: () -> FaceCameraStatus
-    public var authorizer = CommandAuthorizer()
+    public var authorizer = CommandAuthorizer() { didSet { pipeline?.authorizer = authorizer } }
+    /// How strictly a face is required, kept across launches.
+    public var presenceMode: PresencePolicy.Mode {
+        get { authorizer.presence.mode }
+        set { authorizer.presence.mode = newValue; UserDefaults.standard.set(newValue.rawValue, forKey: Self.presenceModeKey) }
+    }
+    public var isListening: Bool { pipeline != nil }
+    public var guestSession: GuestSession? { pipeline?.guestSession }
+    private static let presenceModeKey = "voicePresenceMode"
     private let executor: VoiceCommandExecutor
     private let store: SpeakerTemplateStore
     private let engine = WhisperEngine()
@@ -48,6 +58,9 @@ public final class VoiceController {
     public init(executor: VoiceCommandExecutor, presence: FacePresenceProviding = NoFacePresence(),
                 camera: @escaping () -> FaceCameraStatus = { .unavailable }, store: SpeakerTemplateStore = KeychainTemplateStore()) {
         self.executor = executor; self.presence = presence; self.camera = camera; self.store = store
+        if let mode = UserDefaults.standard.string(forKey: Self.presenceModeKey).flatMap(PresencePolicy.Mode.init(rawValue:)) {
+            authorizer.presence.mode = mode
+        }
     }
 
     public var isEnrolled: Bool { (try? store.load()) != nil }
@@ -77,6 +90,7 @@ public final class VoiceController {
     }
 
     private func run(template: SpeakerTemplate, embedder: CoreMLSpeakerEmbedder) {
+        guard pipeline == nil else { return }
         status = .loading
         engine.onLoad = { [weak self] ok in
             guard let self else { return }
@@ -85,7 +99,8 @@ public final class VoiceController {
         if !engine.isLoaded { engine.load(model: WhisperManifest.model, folder: VoiceModels.whisperModelFolder) }
         let pipeline = VoicePipeline(wake: KeywordSpotter(transcriber: WhisperTranscriber(engine: engine)),
                                      transcriber: WhisperTranscriber(engine: engine), embedder: embedder, template: template,
-                                     cohort: ShippedCohort.embeddings, authorizer: authorizer, presence: presence,
+                                     cohort: ShippedCohort.embeddings, authorizer: authorizer,
+                                     presence: CurrentPresence { [weak self] in self?.presence },
                                      camera: { [weak self] in self?.camera() ?? .unavailable }, pointing: pointing,
                                      confirmation: confirmation, speech: speech, executor: executor)
         pipeline.onEvent = { [weak self] event, time in self?.onEvent?(event, time) }
@@ -117,6 +132,11 @@ public final class VoiceController {
         status = .off
     }
 
+    /// A guest session granted by the owner from the menu; guests get safe commands only.
+    public func startGuestSession(minutes: Double) { pipeline?.startGuestSession(duration: minutes * 60) }
+
+    public func endGuestSession() { pipeline?.endGuestSession() }
+
     /// The enrollment flow for the setup screen. Saving the template restarts listening.
     public func makeEnrollment() throws -> EnrollmentViewModel {
         let saving = SavingStore(base: store) { [weak self] in self?.stop(); self?.start() }
@@ -140,6 +160,14 @@ public final class VoiceController {
 }
 
 extension DesktopActions: VoiceCommandExecutor {}
+
+private final class CurrentPresence: FacePresenceProviding {
+    let current: () -> FacePresenceProviding?
+
+    init(_ current: @escaping () -> FacePresenceProviding?) { self.current = current }
+
+    func presence(at time: Double) -> FacePresence { current()?.presence(at: time) ?? .absent(at: time) }
+}
 
 private final class SavingStore: SpeakerTemplateStore {
     let base: SpeakerTemplateStore

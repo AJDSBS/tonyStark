@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     }()
     lazy var engine = IntentEngine(context: self, executor: executor, presenter: HologramPresenter(wrapping: hud, hud: holo), layout: desktop)
     private(set) lazy var voice = VoiceController(executor: control)
+    private lazy var voiceMenu = VoiceMenu(voice: voice, status: { [unowned self] in self.statusLabel })
     lazy var setup = SetupWindow(actions: self, hud: hud)
 
     var saved: [SavedCalibration] = []
@@ -157,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
         updateGuide()
         setup.show()
-        if voice.isEnrolled { voice.start() }
+        voiceMenu.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -191,6 +192,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let pluginsMenu = NSMenuItem(title: "Plugins", action: nil, keyEquivalent: "")
         pluginsMenu.submenu = makePluginsMenu()
         menuBar.addItem(pluginsMenu)
+        let voiceMenuItem = NSMenuItem(title: "Voice", action: nil, keyEquivalent: "")
+        voiceMenuItem.submenu = voiceMenu.makeMenu()
+        menuBar.addItem(voiceMenuItem)
         let debugMenu = NSMenuItem(title: "Debug", action: nil, keyEquivalent: "")
         debugMenu.submenu = debug.makeMenu()
         menuBar.addItem(debugMenu)

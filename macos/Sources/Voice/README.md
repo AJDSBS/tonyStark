@@ -32,8 +32,45 @@ default and never risky ones.
 `EnrollmentSession` (protocol `EnrollmentViewModel`) runs ten prompts, three with the wake
 word. Each recording is checked for level, SNR ≥ 15 dB, clipping, length and agreement with
 the earlier phrases; the advice says what to fix. The template (embeddings and the calibrated
-threshold, never audio) goes to the Keychain, this device only. The setup flow in Onboarding
-should host it: `VoiceController.makeEnrollment()`.
+threshold, never audio) goes to the Keychain, this device only.
+
+## In the app
+
+The **Voice** menu in the menu bar (`TonyStark/VoiceMenu.swift`) is the only way in. Its first
+line is the status: not set up, needs models, needs enrollment, microphone denied, loading,
+listening, or listening but paused because the camera is off or no face is seen.
+
+- **Set up voice…** (**Re-enroll owner voice…** once enrolled) opens `VoiceSetupWindow`:
+  1. Models. Whisper is downloaded only when the owner presses Download, with a progress bar,
+     and each file is checked against its pinned SHA-256. The speaker model has no hosted copy
+     yet. The owner chooses the `ECAPA.mlpackage` that `convert-ecapa.py` makes; its
+     `weight.bin` must match a pinned SHA-256 (the conversion is byte-identical across runs),
+     then Core ML loads it once.
+  2. Microphone. The permission is requested here, never at launch. Apple's Speech Recognition
+     is not used (Whisper runs in the app), so its permission is not requested.
+  3. Enrollment. The ten phrases in large type, with a level meter, phrase n of 10, ✓ or ✗ and
+     the reason per phrase, Read it again, an optional "Read each phrase aloud", and Cancel.
+     Return presses the main button. Recording stops by itself after a second of quiet. The
+     summary shows the calibrated threshold. A re-enrollment replaces the old voice print only
+     when it finishes.
+- **Delete my voice print** removes the Keychain template and stops voice.
+- **Start listening / Stop listening**; the choice is kept across launches.
+- **Guest session** → Allow guests for 10, 30 or 60 minutes (safe commands only), End guest session.
+- **Strictness**: Face required (default), Face required with safe commands when the camera is
+  off, Voice only with no face check.
+- **Confirm pending command (Return)** and **Decline pending command (Esc)**.
+
+At launch, voice starts only if an owner is enrolled and listening was left on. Otherwise
+nothing asks for a permission and nothing touches the network.
+
+**Confirm gesture: keyboard stand-in.** The gesture engine does not call
+`confirmation.respond` yet. Until it does, while a risky command waits (7 s), Return confirms
+and Esc declines from any app. The two keys are registered as global hot keys only for that
+wait, so the key press is not passed on to the frontmost app, and they are released before the
+command runs (a confirmed "send" presses Return itself). The two menu items do the same.
+
+The HUD status line shows each result: "Heard: …", "Not the owner's voice", "Face not seen",
+"Needs confirm", "Done", plus what Jarvis said aloud.
 
 ## Measuring it
 

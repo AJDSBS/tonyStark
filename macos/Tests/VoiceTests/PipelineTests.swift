@@ -186,6 +186,19 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(h.rejections.last, .denied(.notOwner))
     }
 
+    func testAGuestSessionGrantedFromTheMenuIsCappedAndAllowsOnlyGuestCommands() {
+        let h = Harness()
+        let session = h.pipeline.startGuestSession(duration: 10 * 3600)
+        XCTAssertEqual(session.expires - session.started, 4 * 3600, accuracy: 1, "capped at the policy's longest session")
+        h.play(say("jarvis pause the music", f0: 230), after: 1)
+        XCTAssertEqual(h.executor.performed, [.spoken(.playPause)])
+        h.play(say("jarvis close the tab", f0: 230), after: 1)
+        XCTAssertEqual(h.rejections.last, .denied(.guestNotPermitted(.risky)))
+        h.pipeline.endGuestSession()
+        h.play(say("jarvis pause the music", f0: 230), after: 1)
+        XCTAssertEqual(h.rejections.last, .denied(.notOwner))
+    }
+
     func testDeicticCommandUsesWhereThePointerRested() {
         let h = Harness()
         h.play(say("jarvis close this"), after: 1)
