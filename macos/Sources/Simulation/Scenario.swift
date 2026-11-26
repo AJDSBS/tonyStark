@@ -20,6 +20,15 @@ public enum MetricWindow {
     case click(palmAt: Double)
 }
 
+/// The person holds the cursor on a display position between two scenario times.
+public struct TargetVisit {
+    public var start: Double
+    public var end: Double
+    /// Fractions of the display.
+    public var display: Point
+    public init(start: Double, end: Double, display: Point) { self.start = start; self.end = end; self.display = display }
+}
+
 public struct Scenario {
     public var name: String
     public var kind: ScenarioKind
@@ -28,6 +37,8 @@ public struct Scenario {
     /// Command kinds the stream should produce, in order, with runs of cursor moves collapsed.
     public var expected: [String]
     public var window: MetricWindow?
+    /// Places on the display the person means to put the cursor, for measuring how well the calibration lands it there.
+    public var targets: [TargetVisit] = []
 
     public init(name: String, kind: ScenarioKind, hands: [HandTimeline], expected: [String], window: MetricWindow? = nil, tail: Double = 0.6) {
         self.name = name; self.kind = kind; self.hands = hands; self.expected = expected; self.window = window

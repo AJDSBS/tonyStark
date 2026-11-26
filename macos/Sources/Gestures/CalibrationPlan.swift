@@ -59,7 +59,7 @@ public struct CalibrationTarget: Equatable {
 /// hand's arc to bend the mapping, so it gets more.
 public struct CalibrationPlan {
     public let targets: [CalibrationTarget]
-    /// The most any capture may sit from the fitted mapping, in display fractions, before it is asked for again.
+    /// How far a capture may be from what the others predict, in display fractions, before it is asked for again.
     public let tolerance: Double
 
     public static func make(for display: DisplayGeometry) -> CalibrationPlan {
@@ -71,19 +71,19 @@ public struct CalibrationPlan {
                        target(far, far, "lower right"), target(near, far, "lower left")]
         switch class_ {
         case .compact, .laptop:
-            return CalibrationPlan(targets: corners, tolerance: 0.03)
+            return CalibrationPlan(targets: corners, tolerance: 0.12)
         case .desktop where display.aspect < 2:
-            return CalibrationPlan(targets: corners + [target(0.5, 0.5, "center")], tolerance: 0.03)
+            return CalibrationPlan(targets: corners + [target(0.5, 0.5, "center")], tolerance: 0.12)
         case .desktop:
             // Ultrawide: the hand sweeps a long arc, so add the middle of both edges and the center.
             return CalibrationPlan(targets: corners + [target(0.5, near, "top middle"), target(0.5, far, "bottom middle"),
-                                                       target(0.5, 0.5, "center")], tolerance: 0.035)
+                                                       target(0.5, 0.5, "center")], tolerance: 0.12)
         case .large:
             // Serpentine, so the hand never has to cross the whole screen between captures.
             return CalibrationPlan(targets: [target(near, near, "upper left"), target(0.5, near, "top middle"), target(far, near, "upper right"),
                                              target(far, 0.5, "middle right"), target(0.5, 0.5, "center"), target(near, 0.5, "middle left"),
                                              target(near, far, "lower left"), target(0.5, far, "bottom middle"), target(far, far, "lower right")],
-                                   tolerance: 0.04)
+                                   tolerance: 0.12)
         }
     }
 

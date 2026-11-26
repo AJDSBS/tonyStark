@@ -21,9 +21,9 @@ public struct PoseThresholds: Codable, Equatable {
                                                 foldedBelow: Array(repeating: 1.15, count: 4))
 
     /// Limits a fitted or adapted value can never leave, so a bad enrollment cannot make every hand a palm.
-    public static let extendedRange = 1.12...1.6
-    public static let bentRange = 1.02...1.22
-    public static let foldedRange = 1.05...1.32
+    public static let extendedRange = 1.2...1.65
+    public static let bentRange = 1.0...1.25
+    public static let foldedRange = 1.05...1.35
 
     public var isValid: Bool {
         [extendedAbove, bentAbove, foldedBelow].allSatisfy { $0.count == 4 && $0.allSatisfy { $0.isFinite } }

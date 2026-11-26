@@ -45,6 +45,12 @@ public struct PoseEnrollment {
         samples[pose, default: []].append(features)
     }
 
+    /// The median reach of each finger across what has been collected for a pose; zeros when nothing has.
+    public func medianReach(of pose: EnrollmentPose) -> [Double] {
+        guard let all = samples[pose], !all.isEmpty else { return [0, 0, 0, 0] }
+        return (0..<4).map { finger in all.map { $0.reach[finger] }.sorted()[all.count / 2] }
+    }
+
     /// The value below which `fraction` of the values fall.
     static func percentile(_ values: [Double], _ fraction: Double) -> Double {
         let sorted = values.sorted()
@@ -52,7 +58,10 @@ public struct PoseEnrollment {
     }
 
     /// How far apart the extended and folded readings must be before a boundary between them is trusted.
-    static let minimumGap = 0.18
+    static let minimumGap = 0.1
+    /// Where each boundary sits between the user's folded readings (0) and their extended ones (1). The extended boundary
+    /// is past halfway so that a relaxed, half-curled hand, which reads between the two, is not taken for an open one.
+    static let bentShare = 0.15, foldedShare = 0.3, extendedShare = 0.55
 
     public func fit(minimumSamples: Int = 12) -> PersonalPoseProfile {
         var profile = PersonalPoseProfile()
@@ -64,17 +73,22 @@ public struct PoseEnrollment {
             if i > 0 { folded += (samples[.point] ?? []).map { $0.reach[i] } }
             guard extended.count >= minimumSamples, folded.count >= minimumSamples else { continue }
             // A boundary is placed between the weakest extended readings and the strongest folded ones.
-            let low = Self.percentile(extended, 0.1), high = Self.percentile(folded, 0.9)
+            var low = Self.percentile(extended, 0.1), high = Self.percentile(folded, 0.9)
+            if low - high < Self.minimumGap {
+                // Fingers that cannot straighten or curl fully read close together and overlap a little; the middle of
+                // each reading still separates them, with less margin.
+                low = Self.percentile(extended, 0.5); high = Self.percentile(folded, 0.5)
+            }
             let gap = low - high
             guard gap >= Self.minimumGap else { profile.unresolvedFingers.append(names[i]); continue }
-            profile.thresholds.bentAbove[i] = high + 0.1 * gap
-            profile.thresholds.foldedBelow[i] = high + 0.18 * gap
-            profile.thresholds.extendedAbove[i] = high + 0.4 * gap
+            profile.thresholds.bentAbove[i] = high + Self.bentShare * gap
+            profile.thresholds.foldedBelow[i] = high + Self.foldedShare * gap
+            profile.thresholds.extendedAbove[i] = high + Self.extendedShare * gap
         }
         profile.thresholds = profile.thresholds.clamped()
         let pinched = (samples[.pinch] ?? []).map(\.pinchDistance)
         if pinched.count >= minimumSamples {
-            var sensitivity = min(0.65, max(0.25, Self.percentile(pinched, 0.9) * 1.3))
+            var sensitivity = min(0.65, max(0.3, Self.percentile(pinched, 0.9) * 1.4))
             // Never so loose that an open hand or a point counts as a pinch.
             let apart = ((samples[.palm] ?? []) + (samples[.point] ?? [])).filter(\.tipsLifted).map(\.pinchDistance)
             if apart.count >= minimumSamples {
@@ -123,9 +137,9 @@ public struct PoseAdapter: Equatable {
         for i in 0..<4 {
             guard let high = extended[i], let low = folded[i], high - low >= PoseEnrollment.minimumGap else { continue }
             func bounded(_ value: Double, around base: Double) -> Double { min(base + reach, max(base - reach, value)) }
-            next.bentAbove[i] = bounded(low + 0.1 * (high - low), around: anchor.bentAbove[i])
-            next.foldedBelow[i] = bounded(low + 0.18 * (high - low), around: anchor.foldedBelow[i])
-            next.extendedAbove[i] = bounded(low + 0.4 * (high - low), around: anchor.extendedAbove[i])
+            next.bentAbove[i] = bounded(low + PoseEnrollment.bentShare * (high - low), around: anchor.bentAbove[i])
+            next.foldedBelow[i] = bounded(low + PoseEnrollment.foldedShare * (high - low), around: anchor.foldedBelow[i])
+            next.extendedAbove[i] = bounded(low + PoseEnrollment.extendedShare * (high - low), around: anchor.extendedAbove[i])
         }
         thresholds = next.clamped()
     }

@@ -10,14 +10,16 @@ var targets: [Target] = [
     .target(name: "Gestures", dependencies: ["Perception"]),
     .target(name: "Intent", dependencies: ["Diagnostics", "Gestures", "Perception"]),
     .target(name: "Settings", dependencies: ["Gestures", "Intent"]),
-    .target(name: "Simulation", dependencies: ["Gestures", "Intent", "Perception"]),
+    .target(name: "Onboarding", dependencies: ["Gestures", "Perception"]),
+    .target(name: "Simulation", dependencies: ["Gestures", "Intent", "Onboarding", "Perception"]),
     .executableTarget(name: "ReplayTool", dependencies: ["Intent", "Perception"]),
     .executableTarget(name: "BenchTool", dependencies: ["Simulation"]),
     .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics"]),
     .testTarget(name: "PerceptionTests", dependencies: ["Perception", "Gestures"]),
     .testTarget(name: "GesturesTests", dependencies: ["Gestures", "Perception"]),
     .testTarget(name: "IntentTests", dependencies: ["Intent", "Gestures", "Perception"]),
-    .testTarget(name: "SimulationTests", dependencies: ["Simulation", "Intent", "Gestures", "Perception"]),
+    .testTarget(name: "OnboardingTests", dependencies: ["Onboarding", "Gestures", "Perception"]),
+    .testTarget(name: "SimulationTests", dependencies: ["Simulation", "Onboarding", "Intent", "Gestures", "Perception"]),
     .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"])
 ]
 var products: [Product] = [
@@ -30,7 +32,7 @@ targets += [
     .target(name: "Actions", dependencies: ["Gestures", "Intent", "Perception"]),
     .target(name: "HUD", dependencies: ["Diagnostics", "Intent", "Perception"]),
     .executableTarget(name: "TonyStark", dependencies: [
-        "Actions", "Diagnostics", "Gestures", "HUD", "Intent", "Perception", "Settings"
+        "Actions", "Diagnostics", "Gestures", "HUD", "Intent", "Onboarding", "Perception", "Settings"
     ])
 ]
 products.append(.executable(name: "TonyStark", targets: ["TonyStark"]))

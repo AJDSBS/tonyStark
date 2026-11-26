@@ -17,7 +17,7 @@ public struct LightingAssessment: Equatable {
     /// Exposure compensation in stops the camera should apply, aimed at the hand rather than the room.
     public var exposureBias: Double
 
-    public static let unknown = LightingAssessment(quality: .unknown, score: 1, advice: nil, poseHold: 0, gapFill: 0, exposureBias: 0)
+    public static let unknown = LightingAssessment(quality: .unknown, score: 1, advice: nil, poseHold: 0.05, gapFill: 0, exposureBias: 0)
 }
 
 /// Judges the light from camera statistics and decides how much extra patience the pipeline needs. A change of
@@ -45,15 +45,15 @@ public struct LightingMonitor {
 
     private static func assessment(for quality: LightingQuality, score: Double) -> LightingAssessment {
         switch quality {
-        case .unknown, .good: return LightingAssessment(quality: quality, score: score, advice: nil, poseHold: 0, gapFill: 0, exposureBias: 0)
+        case .unknown, .good: return LightingAssessment(quality: quality, score: score, advice: nil, poseHold: 0.05, gapFill: 0, exposureBias: 0)
         case .dim: return LightingAssessment(quality: quality, score: score, advice: "It's dim. A lamp in front of you will make tracking steadier.",
-                                             poseHold: 0.1, gapFill: 0.25, exposureBias: 1.0)
+                                             poseHold: 0.05, gapFill: 0.1, exposureBias: 1.0)
         case .backlit: return LightingAssessment(quality: quality, score: score, advice: "Light is behind your hand. Face a window or lamp, or close the blinds.",
-                                                 poseHold: 0.08, gapFill: 0.2, exposureBias: 1.5)
+                                                 poseHold: 0.05, gapFill: 0.08, exposureBias: 1.5)
         case .harsh: return LightingAssessment(quality: quality, score: score, advice: "The light is very bright on your hand. Soften it or turn away from direct sun.",
-                                               poseHold: 0.06, gapFill: 0.15, exposureBias: -1.0)
+                                               poseHold: 0.05, gapFill: 0.06, exposureBias: -1.0)
         case .flickering: return LightingAssessment(quality: quality, score: score, advice: "The room light is flickering. Steadier light will help.",
-                                                    poseHold: 0.08, gapFill: 0.15, exposureBias: 0)
+                                                    poseHold: 0.05, gapFill: 0.08, exposureBias: 0)
         }
     }
 

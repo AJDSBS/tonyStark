@@ -134,6 +134,8 @@ public struct SensorSimulator {
     private var lastWall = 0.0
     /// The capture time of the next frame, in seconds from the start.
     public private(set) var time = 0.0
+    /// The light now; a person can change it (turn on a lamp) while the simulation runs.
+    public var lighting: LightingCondition
     private static let referenceWidth = 640.0, referenceHeight = 480.0
 
     public init(profile: SensorProfile, seed: UInt64, handCount: Int) {
@@ -151,6 +153,7 @@ public struct SensorSimulator {
         driftY = (0..<handCount).map { _ in OrnsteinUhlenbeck(sigma: noise.driftSigma, tau: noise.driftTau, random: &events) }
         phase = timing.uniform(0, 2 * .pi)
         tremor = (0..<handCount).map { _ in TremorSignal(model: profile.tremor, random: &tremorRandom) }
+        lighting = profile.lighting
         self.timing = timing; self.events = events; self.tremorRandom = tremorRandom
     }
 
@@ -160,7 +163,6 @@ public struct SensorSimulator {
     /// The next frame, or nil when the camera dropped it. `truth` gives the hands at the frame's time.
     public mutating func step(truth: (Double) -> [HandTruth]) -> DeliveredFrame? {
         let t = time
-        let lighting = profile.lighting
         let noise = lighting.apply(to: profile.noise)
         let camera = profile.camera
         let fpsUpper = min(profile.fps.upperBound, lighting.maxFPS ?? .infinity), fpsLower = min(profile.fps.lowerBound, fpsUpper)

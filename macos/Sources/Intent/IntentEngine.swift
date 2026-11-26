@@ -117,7 +117,8 @@ public final class IntentEngine {
         observed(observation)
         if context.isCalibrating { return }
         var stabilizer = stabilizers[cameraID] ?? PoseStabilizer()
-        stabilizer.hold = lighting.assessment.poseHold; stabilizer.gapFill = lighting.assessment.gapFill
+        stabilizer.hold = profile.compensatesLighting ? lighting.assessment.poseHold : 0
+        stabilizer.gapFill = profile.compensatesLighting ? lighting.assessment.gapFill : 0
         var single = observation.sample
         var singleFeatures = features.count == 1 ? features[0] : nil
         if profile.accessibility.oneHanded, samples.count == 2 {
@@ -166,6 +167,12 @@ public final class IntentEngine {
             return
         }
         cursorHold.observePose(sample?.pose, at: frame.time)
+        if case .smooth = smoothing, let sample, sample.pose == .point, let mapped = route.mapping.map(sample.aim),
+           let bounds = layout.bounds(of: route.displayID) {
+            // Watched from the first pointing frame, not from arming, so a shake is known by the time the cursor moves.
+            let width = CursorSmoothingConfig.standard.referenceWidth
+            tremor.update(Point(min(1, max(0, mapped.x)) * width, min(1, max(0, mapped.y)) * width * bounds.height / bounds.width), at: frame.time)
+        }
         let actions = machine.update(sample, at: frame.time)
         handle(actions, now: frame.time)
         if !machine.armed && sample?.pose == .point {
@@ -358,7 +365,6 @@ public final class IntentEngine {
         case .smooth:
             let config = smoothingConfig(for: route)
             let aspect = r.height / r.width
-            tremor.update(Point(bounded.x * config.referenceWidth, bounded.y * config.referenceWidth * aspect), at: now)
             let e = smoother.update(bounded, aspect: aspect, at: now)
             estimate = e
             filtered = e.position

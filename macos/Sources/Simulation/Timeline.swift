@@ -84,7 +84,11 @@ public struct HandTimeline {
     public func isPresent(at t: Double) -> Bool { !absences.contains { $0.contains(t) } }
 
     /// Keeps the hand as it is.
-    public mutating func hold(_ duration: Double) { time += duration }
+    public mutating func hold(_ duration: Double) { time += duration * Self.holdStretch }
+
+    /// How much longer every hold lasts: a person who needs twice as long to settle into a pose holds each one twice as
+    /// long. Scenarios are written for an ordinary hand, so the bench sets this while it builds one for someone slower.
+    nonisolated(unsafe) public static var holdStretch = 1.0
 
     /// Changes pose and/or moves the palm over `duration` seconds.
     public mutating func go(pose newPose: HandPoseBlend? = nil, to newCenter: Point? = nil, over duration: Double,

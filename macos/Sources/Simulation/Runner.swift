@@ -47,6 +47,8 @@ public struct RunResult {
     public let stream: SyntheticStream
     public let commands: [TimedCommand]
     public let cursor: [CursorSample]
+    /// Wall-clock microseconds the Gestures and Intent pipeline spent on each frame.
+    public var frameMicroseconds: [Double] = []
 
     public var observedKinds: [String] { Self.kinds(commands) }
 
@@ -98,21 +100,27 @@ public enum BenchRunner {
 
     /// `makeRenderer` replaces the cursor the smoothing mode implies, for tests that supply a known cursor.
     public static func run(_ spec: ScenarioSpec, profile: SensorProfile, seed: UInt64, smoothing: CursorSmoothing = .legacy,
+                           replaySession: ReplaySession? = nil, interaction: InteractionProfile = .legacy,
                            makeRenderer: ((ReplayEngine) -> CursorRenderer)? = nil) -> RunResult {
         var random = SeededRandom(seed: seed).forked("scenario")
-        return run(spec.make(profile, &random), profile: profile, seed: seed, smoothing: smoothing, makeRenderer: makeRenderer)
+        return run(spec.make(profile, &random), profile: profile, seed: seed, smoothing: smoothing, replaySession: replaySession,
+                   interaction: interaction, makeRenderer: makeRenderer)
     }
 
+    /// `replaySession` is the display and calibration the run uses (the 2560 × 1440 bench display by default) and
+    /// `interaction` the person's profile.
     public static func run(_ scenario: Scenario, profile: SensorProfile, seed: UInt64, smoothing: CursorSmoothing = .legacy,
+                           replaySession: ReplaySession? = nil, interaction: InteractionProfile = .legacy,
                            makeRenderer: ((ReplayEngine) -> CursorRenderer)? = nil) -> RunResult {
         let stream = StreamGenerator.generate(scenario, profile: profile, seed: seed)
-        let session = session()
-        let replay = ReplayEngine(session: session, smoothing: smoothing)
+        let session = replaySession ?? Self.session()
+        let replay = ReplayEngine(session: session, smoothing: smoothing, interaction: interaction)
         let renderer: CursorRenderer
         if let makeRenderer { renderer = makeRenderer(replay) }
         else if case .smooth = smoothing { renderer = TrackCursor(engine: replay.engine) }
         else { renderer = CommandStreamCursor() }
         var cursor: [CursorSample] = []
+        var micros: [Double] = []
         var seen = 0
         func drain() {
             let commands = replay.commands
@@ -129,7 +137,9 @@ public enum BenchRunner {
             let wall = min(frameWall, nextExpire, nextDisplay)
             guard wall <= end else { break }
             if frameWall == wall {
+                let started = DispatchTime.now().uptimeNanoseconds
                 replay.process(stream.frames[index].frame, wall: wall)
+                micros.append(Double(DispatchTime.now().uptimeNanoseconds - started) / 1000)
                 index += 1
                 drain()
             } else if nextExpire == wall {
@@ -141,7 +151,9 @@ public enum BenchRunner {
                 nextDisplay += displayStep
             }
         }
-        return RunResult(scenario: scenario, profile: profile, seed: seed, session: session, stream: stream,
-                         commands: replay.commands, cursor: cursor)
+        var result = RunResult(scenario: scenario, profile: profile, seed: seed, session: session, stream: stream,
+                               commands: replay.commands, cursor: cursor)
+        result.frameMicroseconds = micros
+        return result
     }
 }

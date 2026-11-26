@@ -72,11 +72,12 @@ public final class ReplayEngine {
     private let presenter = ReplayPresenter()
     private let recorder = CommandRecorder()
 
-    public init(session: ReplaySession, smoothing: CursorSmoothing = .smooth(.standard)) {
+    public init(session: ReplaySession, smoothing: CursorSmoothing = .smooth(.standard), interaction: InteractionProfile = .legacy) {
         self.session = session
         context = ReplayContext(session)
         engine = IntentEngine(context: context, executor: recorder, presenter: presenter, layout: session.layout)
         engine.smoothing = smoothing
+        engine.profile = interaction
     }
 
     public var commands: [TimedCommand] { recorder.commands }

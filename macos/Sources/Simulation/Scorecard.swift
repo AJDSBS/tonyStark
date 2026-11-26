@@ -47,6 +47,14 @@ public struct ScenarioSummary: Codable, Equatable {
     public var extra: Int
 }
 
+/// The same metrics for one slice of the simulated population, such as everyone on a TV or everyone with a tremor.
+public struct SegmentSummary: Codable, Equatable {
+    public var axis: String
+    public var value: String
+    public var users: Int
+    public var metrics: [String: Double]
+}
+
 public struct Scorecard: Codable, Equatable {
     public var version = 1
     public var mode: String
@@ -58,6 +66,8 @@ public struct Scorecard: Codable, Equatable {
     public var scenarios: [ScenarioSummary]
     /// The first runs whose command sequence differed from the expectation, for debugging.
     public var failures: [String]
+    /// Present on the universal card.
+    public var segments: [SegmentSummary]?
 
     public func write(json url: URL) throws {
         let encoder = JSONEncoder()
@@ -69,9 +79,9 @@ public struct Scorecard: Codable, Equatable {
     public init(contentsOf url: URL) throws { self = try JSONDecoder().decode(Scorecard.self, from: Data(contentsOf: url)) }
 
     public init(mode: String, seedsPerProfile: Int, profiles: [String], display: String, runs: Int,
-                metrics: [String: Double], scenarios: [ScenarioSummary], failures: [String]) {
+                metrics: [String: Double], scenarios: [ScenarioSummary], failures: [String], segments: [SegmentSummary]? = nil) {
         self.mode = mode; self.seedsPerProfile = seedsPerProfile; self.profiles = profiles; self.display = display
-        self.runs = runs; self.metrics = metrics; self.scenarios = scenarios; self.failures = failures
+        self.runs = runs; self.metrics = metrics; self.scenarios = scenarios; self.failures = failures; self.segments = segments
     }
 }
 

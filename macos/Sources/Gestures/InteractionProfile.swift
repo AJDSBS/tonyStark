@@ -47,20 +47,24 @@ public struct InteractionProfile: Codable, Equatable {
     public var pose: PersonalPoseProfile
     /// Keep adjusting the pose thresholds from poses recognized with confidence.
     public var adaptsToUser: Bool
+    /// Be more patient with poor light: debounce poses and bridge lost frames when the light monitor says it is needed.
+    public var compensatesLighting: Bool
 
     public init(grammar: Grammar = .unified, accessibility: AccessibilityOptions = AccessibilityOptions(),
-                pose: PersonalPoseProfile = .standard, adaptsToUser: Bool = true) {
+                pose: PersonalPoseProfile = .standard, adaptsToUser: Bool = true, compensatesLighting: Bool = true) {
         self.grammar = grammar; self.accessibility = accessibility; self.pose = pose; self.adaptsToUser = adaptsToUser
+        self.compensatesLighting = compensatesLighting
     }
 
     public static let standard = InteractionProfile()
 
     /// Every gesture on, no tremor handling, nothing learned: the behavior of the engine before profiles existed.
-    public static let legacy = InteractionProfile(grammar: .extended, accessibility: AccessibilityOptions(stabilization: .off), adaptsToUser: false)
+    public static let legacy = InteractionProfile(grammar: .extended, accessibility: AccessibilityOptions(stabilization: .off), adaptsToUser: false,
+                                                           compensatesLighting: false)
 
     public var gestureOptions: GestureOptions {
         GestureOptions(timeScale: accessibility.timeScale, extraShortcuts: grammar == .extended && !accessibility.oneHanded,
-                       oneHanded: accessibility.oneHanded)
+                       oneHanded: accessibility.oneHanded, armStillness: grammar == .unified ? 0.07 : nil)
     }
 }
 
@@ -71,20 +75,19 @@ extension CursorSmoothingConfig {
 
     /// The settings for this user, this calibration and this moment. A mapping that turns a small hand movement into
     /// a large cursor movement (a small hand range on a big screen) multiplies tracker noise by the same factor, so the
-    /// filter is firmer to keep the cursor as steady on screen. A tremor, seen or declared, lowers the cutoff further and
-    /// makes the filter slower to trust a fast-looking movement, because a shake looks like speed to it.
+    /// resting cutoff is a little lower. The dead speed is left alone: raising it with the gain made fast strokes lag by
+    /// a quarter of a second in simulation. A clear tremor replaces the filter with a plain low-pass.
     public func adapted(gain: Double, tremor: Double, reduceMotion: Bool) -> CursorSmoothingConfig {
         var out = self
         let relative = max(0.25, gain / Self.referenceGain)
-        if relative > 1.05 {
-            out.filter.minCutoff *= max(0.4, 1 / relative)
-            out.filter.deadSpeed *= relative
-        }
+        if relative > 1.05 { out.filter.minCutoff *= max(0.7, 1 / relative.squareRoot()) }
+        // A tremor sits at 4 to 12 Hz and intentional movement well below 2, so a clear tremor turns the filter into a
+        // plain low-pass between 1.6 and 0.8 Hz: it ignores how fast the aim looks to be moving, because a shake looks like speed.
         let t = min(1, max(0, tremor))
-        out.filter.minCutoff *= 1 - 0.6 * t
-        out.filter.beta *= 1 - 0.8 * t
+        out.filter.minCutoff += (1.6 - 0.8 * t - out.filter.minCutoff) * min(1, 4 * t)
+        out.filter.beta *= 1 - t
         out.filter.derivativeCutoff = filter.derivativeCutoff - (filter.derivativeCutoff - 1.5) * t
-        out.filter.deadSpeed *= 1 + 3 * t
+        out.filter.deadSpeed += 2000 * t
         if reduceMotion { out.prediction.enabled = false }
         return out
     }

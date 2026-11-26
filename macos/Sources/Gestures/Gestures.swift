@@ -30,9 +30,13 @@ public struct GestureOptions: Equatable {
     public var extraShortcuts: Bool
     /// Every command the user can reach must be reachable with one hand.
     public var oneHanded: Bool
+    /// A pointing hand arms the cursor only if it stays within this distance (a fraction of the camera image) while it
+    /// holds; a hand that is waving about while a finger happens to be up does not. Nil arms wherever the hand is.
+    public var armStillness: Double?
 
-    public init(timeScale: Double = 1, extraShortcuts: Bool = true, oneHanded: Bool = false) {
+    public init(timeScale: Double = 1, extraShortcuts: Bool = true, oneHanded: Bool = false, armStillness: Double? = nil) {
         self.timeScale = min(3, max(0.5, timeScale)); self.extraShortcuts = extraShortcuts; self.oneHanded = oneHanded
+        self.armStillness = armStillness
     }
 
     /// Every gesture Tony Stark has ever recognized; what the engine did before the grammar was unified.
@@ -52,6 +56,7 @@ public struct GestureMachine {
     private var scrollAnchorY: Double?
     private var candidate: Pose?
     private var candidateSince = 0.0
+    private var candidateAim = Point(0, 0)
     private var lastSeen: Double?
     private var pointLostAt: Double?
     private var lastIntent = 0.0
@@ -114,7 +119,10 @@ public struct GestureMachine {
             self.pointLostAt = nil
         }
         lastSeen = now
-        if candidate != hand.pose { candidate = hand.pose; candidateSince = now }
+        if candidate != hand.pose { candidate = hand.pose; candidateSince = now; candidateAim = hand.aim }
+        if !armed, hand.pose == .point, let still = options.armStillness, hand.aim.distance(to: candidateAim) > still {
+            candidateSince = now; candidateAim = hand.aim
+        }
         if hand.pose != .fist { fistConsumed = false }
         if now - lastIntent > s(1) { palmSelectedWindow = false }
         let dwell = now - candidateSince
