@@ -317,6 +317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
             }
             cameras[id] = source; source.start(deviceID: id)
         }
+        if let selected = cameras[selectedCameraID] { voice.presence = selected.facePresence }
+        voice.camera = { [weak self] in self?.running == true ? .running : .unavailable }
         setup.startButton.title = "Stop cameras"
     }
     @objc func toggleCamera() {
