@@ -255,7 +255,7 @@ extension VoiceBench {
                     } else if card.failures.count < 80 {
                         card.failures.append("\(clip.id): nothing executed for \"\(clip.commandText ?? clip.text)\" (\(clip.condition ?? "?"))")
                     }
-                    promptLatency += result.promptTimes.map { $0 - clip.speechEnd }
+                    if !result.retried { promptLatency += result.promptTimes.map { $0 - clip.speechEnd } }
                     if !run(clip, owner, .noFace).executed.isEmpty { noFaceExecuted += 1 }
                     if !run(clip, owner, .cameraOff).executed.isEmpty { cameraOffExecuted += 1 }
                 }
