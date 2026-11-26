@@ -29,4 +29,12 @@ model = destination / "hand_landmarker.task"
 if not model.exists():
     print("Downloading hand landmark model…", flush=True)
     model.write_bytes(urllib.request.urlopen("https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", timeout=90).read())
+face_model = destination / "face_landmarker.task"
+face_hash = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+if not face_model.exists() or hashlib.sha256(face_model.read_bytes()).hexdigest() != face_hash:
+    print("Downloading face landmark model…", flush=True)
+    data = urllib.request.urlopen("https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task", timeout=90).read()
+    if hashlib.sha256(data).hexdigest() != face_hash:
+        raise SystemExit("Face landmark model checksum mismatch")
+    face_model.write_bytes(data)
 print("Native hand tracker assets ready.")

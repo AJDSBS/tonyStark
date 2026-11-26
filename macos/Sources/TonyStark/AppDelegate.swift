@@ -14,6 +14,7 @@ import Settings
 final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private var cameras: [String: Camera] = [:]
     private let hud = HUDPresenter()
+    private lazy var viewingAngle = ViewingAngleHUD(hud: hud)
     private let debug = DebugTools()
     private let calibrationStore = CalibrationStore()
     let profileStore = ProfileStore()
@@ -261,6 +262,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
             let source = Camera()
             source.setQuality(governor.quality)
             source.onFrame = { [weak self] frame in self?.receive(frame, cameraID: id) }
+            source.onFace = { [weak self] face in
+                DispatchQueue.main.async { if let self, self.running, id == self.selectedCameraID { self.viewingAngle.update(face) } }
+            }
             source.onStatus = { [weak self] status in
                 guard let self, self.running else { return }
                 if id == self.selectedCameraID { self.statusLabel.stringValue = status }
