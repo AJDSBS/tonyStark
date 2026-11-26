@@ -33,6 +33,26 @@ public final class IntentEngine {
     private unowned let presenter: IntentPresenter
 
     private var machine = GestureMachine()
+    /// How this person uses Tony Stark: grammar, accessibility options and their own pose thresholds. The default keeps
+    /// every gesture on and adapts to nothing, which is how the engine behaved before profiles existed.
+    public var profile = InteractionProfile.legacy {
+        didSet {
+            guard profile != oldValue else { return }
+            applyProfile()
+        }
+    }
+    private var poseAdapter = PoseAdapter(base: .standard)
+    private var poseRun: (pose: Pose, since: Double)?
+    private var stabilizers: [String: PoseStabilizer] = [:]
+    private var lighting = LightingMonitor()
+    private var tremor = TremorEstimator()
+    private var dwell = DwellClicker()
+    private var routeGains: [String: Double] = [:]
+    private var appliedSmoothing: CursorSmoothingConfig?
+    /// What the light looks like now, for the app to show advice and set exposure.
+    public var lightingAssessment: LightingAssessment { lighting.assessment }
+    /// The pose thresholds in force, including anything the adapter has learned.
+    public var poseThresholds: PoseThresholds { poseAdapter.thresholds }
     private var legacyFilter = CursorFilter()
     private var smoother = CursorSmoother()
     /// How the aim point is smoothed. Changing it restarts aiming.
@@ -40,6 +60,7 @@ public final class IntentEngine {
         didSet {
             guard smoothing != oldValue else { return }
             if case .smooth(let config) = smoothing { smoother.config = config; cursorTrack.configure(config.prediction) }
+            appliedSmoothing = nil
             resetCursorFilters()
         }
     }
@@ -82,20 +103,36 @@ public final class IntentEngine {
             latency?.record(timing)
         }
         let cameraID = frame.source
-        let samples = frame.hands.map { hand in
-            SpatialHandGeometry(image: hand.image, world: hand.world).sample(
-                pinchThreshold: context.pinchSensitivity,
-                retainingPinch: frame.hands.count == 1 && machine.dragging && activeRoute?.cameraID == cameraID
-            )
+        lighting.update(frame.light, at: frame.time)
+        let measured = frame.hands.map { SpatialHandGeometry(image: $0.image, world: $0.world) }
+        let features = measured.map { $0.features() }
+        let samples = zip(measured, features).map { geometry, features in
+            features.flatMap { f in
+                geometry.sample(features: f, pinchThreshold: context.pinchSensitivity,
+                                retainingPinch: frame.hands.count == 1 && machine.dragging && activeRoute?.cameraID == cameraID,
+                                thresholds: poseAdapter.thresholds)
+            }
         }
         let observation = HandObservation(samples: samples)
         observed(observation)
         if context.isCalibrating { return }
-        let sample = observation.sample
+        var stabilizer = stabilizers[cameraID] ?? PoseStabilizer()
+        stabilizer.hold = lighting.assessment.poseHold; stabilizer.gapFill = lighting.assessment.gapFill
+        var single = observation.sample
+        var singleFeatures = features.count == 1 ? features[0] : nil
+        if profile.accessibility.oneHanded, samples.count == 2 {
+            // A second hand in view (the other one, a helper's) must not stop the first from working.
+            let choice = samples.indices.first { samples[$0]?.pose == .point } ?? samples.indices.first { samples[$0] != nil }
+            single = choice.flatMap { samples[$0] }; singleFeatures = choice.flatMap { features[$0] }
+        }
+        let sample = stabilizer.update(single, at: frame.time)
+        stabilizers[cameraID] = stabilizer
+        adapt(singleFeatures, pose: single?.pose, at: frame.time)
         let clapHands = frame.hands.enumerated().compactMap { index, hand in
             ClapHand(image: hand.image, pose: samples[index]?.pose, aspectRatio: frame.aspectRatio)
         }
-        if twoHandsTakePriority(samples.map { $0?.pose }, clapHands: clapHands, cameraID: cameraID, at: frame.time) {
+        if !profile.accessibility.oneHanded,
+           twoHandsTakePriority(samples.map { $0?.pose }, clapHands: clapHands, cameraID: cameraID, at: frame.time) {
             observations.removeValue(forKey: cameraID)
             return
         }
@@ -157,7 +194,42 @@ public final class IntentEngine {
     }
 
     private func resetCursorFilters() {
-        legacyFilter.reset(); smoother.reset(); cursorTrack.clear()
+        legacyFilter.reset(); smoother.reset(); cursorTrack.clear(); dwell.reset()
+    }
+
+    private func applyProfile() {
+        poseAdapter = PoseAdapter(base: profile.pose.thresholds)
+        poseRun = nil
+        stabilizers.removeAll()
+        dwell = DwellClicker(profile.accessibility.dwellClick ?? DwellConfig())
+        appliedSmoothing = nil
+        resetInteraction()
+        machine = GestureMachine(options: profile.gestureOptions)
+        resetTwoHandGestures()
+    }
+
+    /// Lets the personal thresholds follow the hand: a pose held long enough to be deliberate teaches the adapter.
+    private func adapt(_ features: PoseFeatures?, pose: Pose?, at now: Double) {
+        guard profile.adaptsToUser, let features, let pose else { poseRun = nil; return }
+        if poseRun?.pose != pose { poseRun = (pose, now); return }
+        if now - poseRun!.since >= 0.35 { poseAdapter.observe(features, pose: pose) }
+    }
+
+    /// The smoothing settings now in force, tuned to this route's gain and to any tremor.
+    private func smoothingConfig(for route: Route) -> CursorSmoothingConfig {
+        guard case .smooth(let base) = smoothing else { return CursorSmoothingConfig.standard }
+        let gain = routeGains[route.id] ?? { let g = route.mapping.gain(around: Point(0.5, 0.5)); routeGains[route.id] = g; return g }()
+        var level = 0.0
+        switch profile.accessibility.stabilization {
+        case .off: break
+        case .auto: level = tremor.level
+        case .strong: level = max(0.7, tremor.level)
+        }
+        let config = base.adapted(gain: gain, tremor: level, reduceMotion: profile.accessibility.reduceMotion)
+        if config != appliedSmoothing {
+            appliedSmoothing = config; smoother.config = config; cursorTrack.configure(config.prediction)
+        }
+        return config
     }
 
     // MARK: Resets
@@ -170,7 +242,7 @@ public final class IntentEngine {
     }
 
     public func resetInteraction() {
-        _ = machine.reset(); _ = executor.perform(.releaseWindow); resetCursorFilters(); presenter.hideTarget()
+        _ = machine.reset(); dwell.reset(); _ = executor.perform(.releaseWindow); resetCursorFilters(); presenter.hideTarget()
         cursorHold.reset()
         _ = executor.perform(.clearSelection)
         lastPoint = nil; lastAim = nil; dragAnchor = nil; dragAim = nil; dragScreen = nil
@@ -193,7 +265,7 @@ public final class IntentEngine {
             resetTwoHandGestures()
             twoHandCameraID = cameraID
         }
-        let clappedTwice = doubleClap.update(clapHands, at: now)
+        let clappedTwice = profile.gestureOptions.extraShortcuts && doubleClap.update(clapHands, at: now)
         if clappedTwice || doubleClap.suppressesOtherGestures(at: now) {
             // Clapping can briefly look like palms or fists as hands overlap.
             // It takes priority over browser-close and the other two-hand command.
@@ -284,7 +356,10 @@ public final class IntentEngine {
         case .legacy:
             filtered = legacyFilter.update(bounded, at: now)
         case .smooth:
-            let e = smoother.update(bounded, aspect: r.height / r.width, at: now)
+            let config = smoothingConfig(for: route)
+            let aspect = r.height / r.width
+            tremor.update(Point(bounded.x * config.referenceWidth, bounded.y * config.referenceWidth * aspect), at: now)
+            let e = smoother.update(bounded, aspect: aspect, at: now)
             estimate = e
             filtered = e.position
         }
@@ -302,12 +377,16 @@ public final class IntentEngine {
                                lag: held ? 0 : estimate.lag, at: now)
         }
         if !wasLocked || !cursorHold.isLocked { lastAim = point }
+        if profile.accessibility.dwellClick != nil, machine.armed {
+            let radius = dwell.config.radius * max(0.5, r.width / 2560)
+            if dwell.update(Point(Double(target.x), Double(target.y)), radius: radius, at: now) { handle([.click], now: now) }
+        }
         if !wasLocked && cursorHold.isLocked {
             presenter.setStatus("Target held. Open your palm to click here. The cursor stays held until you return to a clear pointing pose.")
         } else if wasLocked && !cursorHold.isLocked {
             presenter.setStatus("Aiming again. Hold steady for two seconds to keep the target in place, then open your palm to click.")
         }
-        let mode = cursorHold.isLocked ? "TARGET HELD" : live ? "LIVE" : "PREVIEW"
+        let mode = cursorHold.isLocked ? "TARGET HELD" : dwell.progress > 0.2 ? "CLICKING \(Int(dwell.progress * 100))%" : live ? "LIVE" : "PREVIEW"
         presenter.showTarget(at: target, message: "\(layout.displayName(route.displayID))\n\(mode)", live: live)
         if live, !(rendersCursorExternally && estimate != nil) { _ = executor.perform(.moveCursor(target)) }
         stampAction()

@@ -1,0 +1,117 @@
+import Foundation
+
+/// The one grammar every Tony Stark gesture follows, written down as data so that the app's help text, the
+/// onboarding practice and the tests all read the same table.
+///
+/// - **Point** aims. Every other gesture starts from a pointing hand.
+/// - **Open palm opens**: it confirms (click) and opens (Mission Control).
+/// - **Fist closes**: it dismisses (minimize) and closes (browser tab).
+/// - **Pinch holds**: pinch to grab, move, open to let go.
+/// - **Two fingers scroll.**
+/// - **One hand works on the thing you point at; two hands work on the system.**
+public struct GrammarStep: Equatable {
+    public let hands: Int
+    public let pose: Pose
+    public init(_ pose: Pose, hands: Int = 1) { self.pose = pose; self.hands = hands }
+}
+
+public enum GrammarMeaning: String {
+    case aim, open, close, hold, scroll
+}
+
+public struct GrammarEntry: Equatable {
+    public let id: String
+    public let name: String
+    /// The command it produces, in the names the simulation scorecard uses.
+    public let command: String
+    public let steps: [GrammarStep]
+    public let meaning: GrammarMeaning
+    /// The entry this one deliberately continues (minimize continues click); a prefix is allowed only then.
+    public let extends: String?
+    /// Part of the core grammar. Entries that are not duplicate a command the core already has.
+    public let core: Bool
+    public let how: String
+
+    public var usesTwoHands: Bool { steps.contains { $0.hands == 2 } }
+}
+
+public enum GestureGrammar {
+    public static let entries: [GrammarEntry] = [
+        GrammarEntry(id: "aim", name: "Aim", command: "moveCursor", steps: [GrammarStep(.point)], meaning: .aim, extends: nil, core: true,
+                     how: "Point with your index finger and hold for a moment to arm. Move your finger to move the cursor."),
+        GrammarEntry(id: "click", name: "Click", command: "clickSelectingWindow", steps: [GrammarStep(.point), GrammarStep(.palm)],
+                     meaning: .open, extends: "aim", core: true, how: "While aiming, open your palm."),
+        GrammarEntry(id: "minimize", name: "Minimize window", command: "minimize",
+                     steps: [GrammarStep(.point), GrammarStep(.palm), GrammarStep(.fist)], meaning: .close, extends: "click", core: true,
+                     how: "After a click, close your open palm into a fist."),
+        GrammarEntry(id: "scroll", name: "Scroll", command: "scroll", steps: [GrammarStep(.point), GrammarStep(.twoFingers)],
+                     meaning: .scroll, extends: "aim", core: true, how: "While aiming, raise two fingers and move your hand up or down."),
+        GrammarEntry(id: "grab", name: "Grab and move a window", command: "grab", steps: [GrammarStep(.point), GrammarStep(.pinch)],
+                     meaning: .hold, extends: "aim", core: true, how: "While aiming, pinch thumb, index and middle fingertips; move; open the pinch to let go."),
+        GrammarEntry(id: "missionControl", name: "Mission Control", command: "missionControl",
+                     steps: [GrammarStep(.fist, hands: 2), GrammarStep(.palm, hands: 2)], meaning: .open, extends: nil, core: true,
+                     how: "With both hands in view, make two fists, then open both palms."),
+        GrammarEntry(id: "closeTab", name: "Close browser tab", command: "closeBrowserTab",
+                     steps: [GrammarStep(.palm, hands: 2), GrammarStep(.fist, hands: 2)], meaning: .close, extends: nil, core: true,
+                     how: "With both hands in view, show two open palms, then close them into fists."),
+        GrammarEntry(id: "clickByFists", name: "Click (fist, palm, fist)", command: "click",
+                     steps: [GrammarStep(.fist), GrammarStep(.palm), GrammarStep(.fist)], meaning: .open, extends: nil, core: false,
+                     how: "Fist, then palm, then fist again within half a second."),
+        GrammarEntry(id: "missionControlHeldPalm", name: "Mission Control with one hand", command: "missionControl",
+                     steps: [GrammarStep(.fist), GrammarStep(.palm)], meaning: .open, extends: nil, core: false,
+                     how: "Make a fist, then hold an open palm for about a second."),
+        GrammarEntry(id: "missionControlClap", name: "Mission Control by clapping", command: "missionControl",
+                     steps: [GrammarStep(.palm, hands: 2), GrammarStep(.palm, hands: 2)], meaning: .open, extends: nil, core: false,
+                     how: "Clap both hands together twice, quickly.")
+    ]
+
+    /// The entries in force for these options: the extras only when they are on, and one-handed use drops what needs two hands.
+    public static func entries(for options: GestureOptions) -> [GrammarEntry] {
+        entries.filter { entry in
+            if options.oneHanded && entry.usesTwoHands { return false }
+            if entry.core { return true }
+            if entry.id == "missionControlHeldPalm" { return options.fistThenPalmOpensMissionControl }
+            return options.extraShortcuts
+        }
+    }
+
+    /// Commands the core grammar offers that these options leave without any gesture.
+    public static func unreachableCommands(for options: GestureOptions) -> [String] {
+        let reachable = Set(entries(for: options).map(\.command))
+        return Set(entries.filter(\.core).map(\.command)).subtracting(reachable).sorted()
+    }
+
+    /// Everything that makes a set of entries inconsistent: two gestures with the same steps, a gesture that fires
+    /// as a side effect of another without saying so, a command with two gestures, and an "open" that does not end
+    /// on a palm or a "close" that does not end on a fist.
+    public static func problems(in set: [GrammarEntry]) -> [String] {
+        var out: [String] = []
+        for (i, a) in set.enumerated() {
+            for b in set[(i + 1)...] {
+                if a.steps == b.steps { out.append("\(a.name) and \(b.name) use the same gesture") }
+                for (short, long) in [(a, b), (b, a)] where short.steps.count < long.steps.count
+                    && Array(long.steps.prefix(short.steps.count)) == short.steps && long.extends != short.id {
+                    out.append("\(short.name) would fire in the middle of \(long.name)")
+                }
+            }
+            if let parent = a.extends, !set.contains(where: { $0.id == parent }) { out.append("\(a.name) continues \(parent), which is not available") }
+            if set.filter({ $0.command == a.command && $0.id != a.id }).count > 0 { out.append("\(a.command) has more than one gesture (\(a.name))") }
+            switch (a.meaning, a.steps.last?.pose) {
+            case (.open, let pose) where pose != .palm: out.append("\(a.name) opens something but does not end on an open palm")
+            case (.close, let pose) where pose != .fist: out.append("\(a.name) closes something but does not end on a fist")
+            default: break
+            }
+        }
+        return Array(Set(out)).sorted()
+    }
+
+    /// The help card: one line per gesture in force, the rules first.
+    public static func cheatSheet(for options: GestureOptions) -> String {
+        var lines = ["Point aims. Open palm opens. Fist closes. Pinch holds. Two fingers scroll.",
+                     "One hand works on what you point at; two hands work on the whole Mac."]
+        for entry in entries(for: options) where entry.id != "aim" { lines.append("\(entry.name): \(entry.how)") }
+        let missing = unreachableCommands(for: options)
+        if !missing.isEmpty { lines.append("Not available with these settings: \(missing.joined(separator: ", ")).") }
+        return lines.joined(separator: "\n")
+    }
+}

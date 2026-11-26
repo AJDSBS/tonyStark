@@ -40,7 +40,23 @@ public struct HandShape: Equatable {
     /// 1 is an adult hand about 9.4 cm from wrist to middle knuckle.
     public var scale: Double
     public var handedness: Handedness
-    public init(scale: Double = 1, handedness: Handedness = .right) { self.scale = scale; self.handedness = handedness }
+    /// The curl the fingers reach when the pose says "straight" and when it says "fully curled", for a hand that cannot
+    /// do either completely (stiff joints, arthritis). A typical hand is 0 and 1.
+    public var minCurl: Double
+    public var maxCurl: Double
+    public init(scale: Double = 1, handedness: Handedness = .right, minCurl: Double = 0, maxCurl: Double = 1) {
+        self.scale = scale; self.handedness = handedness; self.minCurl = minCurl; self.maxCurl = maxCurl
+    }
+}
+
+/// How far a person's fingers can straighten and curl, as the curl values of the hand model.
+public struct HandFlexibility: Equatable {
+    public var straightest: Double
+    public var tightest: Double
+    public init(straightest: Double, tightest: Double) { self.straightest = straightest; self.tightest = tightest }
+    public static let typical = HandFlexibility(straightest: 0, tightest: 1)
+    /// Fingers that stop short of straight and short of a fist.
+    public static let stiff = HandFlexibility(straightest: 0.25, tightest: 0.6)
 }
 
 /// Pinhole camera that views the hand. Image coordinates are mirrored and normalized
@@ -76,7 +92,7 @@ public enum HandModel {
         var points: [Point3D] = [Point3D(0, 0, 0), thumbBase]
         var fingerPoints: [[Point3D]] = []
         for (index, finger) in fingers.enumerated() {
-            let curl = min(1, max(0, blend.digits[index + 1]))
+            let curl = shape.minCurl + (shape.maxCurl - shape.minCurl) * min(1, max(0, blend.digits[index + 1]))
             var angle = 0.0
             var y = finger.y, z = 0.0
             var chain = [Point3D(finger.x, y, z)]

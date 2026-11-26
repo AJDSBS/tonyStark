@@ -44,6 +44,65 @@ public struct Calibration: Codable, Equatable {
         guard denominators.allSatisfy({ $0 > 0.05 }) || denominators.allSatisfy({ $0 < -0.05 }) else { return nil }
     }
 
+    /// Least-squares fit through any number of captures, four or more. With exactly four the fit is exact and the
+    /// residuals are zero; with more, the residuals show which captures disagree with the rest.
+    public static func fit(camera: [Point], desktop: [Point]) -> CalibrationFit? {
+        let n = camera.count
+        guard n >= 4, desktop.count == n,
+              camera.allSatisfy({ $0.x.isFinite && $0.y.isFinite }), desktop.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        if n == 4 {
+            guard let exact = Calibration(camera: camera, desktop: desktop) else { return nil }
+            return CalibrationFit(calibration: exact, residuals: [0, 0, 0, 0])
+        }
+        // The captures must cover an area; a row of points cannot fix a two-dimensional mapping.
+        let spreadX = (camera.map(\.x).max() ?? 0) - (camera.map(\.x).min() ?? 0)
+        let spreadY = (camera.map(\.y).max() ?? 0) - (camera.map(\.y).min() ?? 0)
+        guard spreadX > 0.05, spreadY > 0.05 else { return nil }
+        // Normal equations AᵀA h = Aᵀb for the eight homography parameters.
+        var ata = [[Double]](repeating: [Double](repeating: 0, count: 9), count: 8)
+        for (p, q) in zip(camera, desktop) {
+            let rows: [([Double], Double)] = [([p.x, p.y, 1, 0, 0, 0, -q.x * p.x, -q.x * p.y], q.x),
+                                              ([0, 0, 0, p.x, p.y, 1, -q.y * p.x, -q.y * p.y], q.y)]
+            for (a, b) in rows {
+                for i in 0..<8 {
+                    for j in 0..<8 { ata[i][j] += a[i] * a[j] }
+                    ata[i][8] += a[i] * b
+                }
+            }
+        }
+        for col in 0..<8 {
+            let pivot = (col..<8).max { abs(ata[$0][col]) < abs(ata[$1][col]) }!
+            guard abs(ata[pivot][col]) > 1e-10 else { return nil }
+            ata.swapAt(col, pivot)
+            let divisor = ata[col][col]
+            for j in col...8 { ata[col][j] /= divisor }
+            for i in 0..<8 where i != col {
+                let factor = ata[i][col]
+                for j in col...8 { ata[i][j] -= factor * ata[col][j] }
+            }
+        }
+        guard let fitted = Calibration(parameters: ata.map { $0[8] }, camera: camera) else { return nil }
+        let residuals = zip(camera, desktop).map { p, q in fitted.map(p).map { $0.distance(to: q) } ?? .infinity }
+        return CalibrationFit(calibration: fitted, residuals: residuals)
+    }
+
+    private init?(parameters: [Double], camera: [Point]) {
+        guard parameters.count == 8, parameters.allSatisfy({ $0.isFinite }) else { return nil }
+        h = parameters
+        let denominators = camera.map { h[6] * $0.x + h[7] * $0.y + 1 }
+        guard denominators.allSatisfy({ $0 > 0.05 }) || denominators.allSatisfy({ $0 < -0.05 }) else { return nil }
+    }
+
+    /// Display fractions moved per unit of camera movement near the middle of the aiming area, horizontally and
+    /// vertically. A large number means a small hand movement sweeps a large part of the screen, so tracker
+    /// noise is magnified by the same factor.
+    public func gain(around center: Point) -> Double {
+        let d = 0.02
+        guard let right = map(Point(center.x + d, center.y)), let left = map(Point(center.x - d, center.y)),
+              let down = map(Point(center.x, center.y + d)), let up = map(Point(center.x, center.y - d)) else { return 1 }
+        return (right.distance(to: left) + down.distance(to: up)) / (4 * d)
+    }
+
     public func map(_ p: Point) -> Point? {
         guard h.count == 8 else { return nil }
         let d = h[6] * p.x + h[7] * p.y + 1
@@ -67,5 +126,15 @@ public struct CursorFilter {
         let filtered = Point(old.x + alpha * (point.x - old.x), old.y + alpha * (point.y - old.y))
         previous = filtered; previousTime = time
         return filtered
+    }
+}
+
+public struct CalibrationFit {
+    public let calibration: Calibration
+    /// Distance of each capture from where the fitted mapping puts it, in display fractions.
+    public let residuals: [Double]
+    public var rms: Double { sqrt(residuals.map { $0 * $0 }.reduce(0, +) / Double(max(1, residuals.count))) }
+    public var worst: (index: Int, residual: Double) {
+        residuals.enumerated().max { $0.element < $1.element }.map { ($0.offset, $0.element) } ?? (0, 0)
     }
 }

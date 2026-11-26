@@ -36,10 +36,14 @@ public struct HandFrame: Equatable {
     public let hands: [TrackedHand]
     /// Stage timestamps; not part of the recorded format.
     public var timing: FrameTiming
+    /// How the frame was lit, when the camera layer measured it; not part of the recorded format.
+    public var light: LightStats?
 
-    public init(source: String, time: Double, aspectRatio: Double, hands: [TrackedHand], timing: FrameTiming? = nil) {
+    public init(source: String, time: Double, aspectRatio: Double, hands: [TrackedHand], timing: FrameTiming? = nil,
+                light: LightStats? = nil) {
         self.source = source; self.time = time; self.aspectRatio = aspectRatio; self.hands = hands
         self.timing = timing ?? FrameTiming(captured: time)
+        self.light = light
     }
 
     public static func == (a: HandFrame, b: HandFrame) -> Bool {

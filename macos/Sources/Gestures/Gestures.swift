@@ -21,6 +21,29 @@ public enum GestureAction: Equatable {
     case scrollStarted, scroll(Int32), scrollEnded
 }
 
+/// Which of the gesture grammar's commands are on, and how long the user must hold each pose.
+public struct GestureOptions: Equatable {
+    /// Multiplies every hold time and timeout: above 1 for hands that move slowly or tire, below 1 for quick ones.
+    public var timeScale: Double
+    /// The shortcuts that duplicate a command the core grammar already has (fist, palm, fist to click; the two-hand and
+    /// clap routes to Mission Control live in the engine). Off, each command has one gesture.
+    public var extraShortcuts: Bool
+    /// Every command the user can reach must be reachable with one hand.
+    public var oneHanded: Bool
+
+    public init(timeScale: Double = 1, extraShortcuts: Bool = true, oneHanded: Bool = false) {
+        self.timeScale = min(3, max(0.5, timeScale)); self.extraShortcuts = extraShortcuts; self.oneHanded = oneHanded
+    }
+
+    /// Every gesture Tony Stark has ever recognized; what the engine did before the grammar was unified.
+    public static let extended = GestureOptions()
+    /// One gesture per command.
+    public static let unified = GestureOptions(extraShortcuts: false)
+
+    /// Fist, then a held palm opens Mission Control with one hand; it stays available whenever one hand must do everything.
+    var fistThenPalmOpensMissionControl: Bool { extraShortcuts || oneHanded }
+}
+
 /// Uses monotonic seconds. Commands require stable poses; no raw camera frame causes a click.
 public struct GestureMachine {
     public private(set) var armed = false
@@ -38,21 +61,24 @@ public struct GestureMachine {
     private var lastPointingAt: Double?
     private var palmSelectedWindow = false
     private var missionCooldownUntil = 0.0
-    private static let clickWindow = 0.65
+    private var clickWindow: Double { 0.65 * options.timeScale }
+    public let options: GestureOptions
 
-    public init() {}
+    public init(options: GestureOptions = .extended) { self.options = options }
+
+    private func s(_ seconds: Double) -> Double { seconds * options.timeScale }
 
     public mutating func reset() -> [GestureAction] {
         var actions: [GestureAction] = []
         if dragging { actions.append(.release) }
         if scrolling { actions.append(.scrollEnded) }
         if armed { actions.append(.disarmed) }
-        self = GestureMachine()
+        self = GestureMachine(options: options)
         return actions
     }
 
     public mutating func expire(at now: Double) -> [GestureAction] {
-        if let lastSeen, now - lastSeen > 0.4 { return reset() }
+        if let lastSeen, now - lastSeen > s(0.4) { return reset() }
         if armed && !dragging && now - lastIntent > 10 { return reset() }
         return []
     }
@@ -61,7 +87,7 @@ public struct GestureMachine {
         guard let hand else {
             // A brief miss pauses an unarmed point hold. All command dwells still
             // break immediately on occlusion, and the tracking timeout still applies.
-            if !armed, candidate == .point, let lastSeen, now - lastSeen <= 0.18 {
+            if !armed, candidate == .point, let lastSeen, now - lastSeen <= s(0.18) {
                 pointLostAt = lastSeen
             } else {
                 candidate = nil
@@ -80,7 +106,7 @@ public struct GestureMachine {
         }
         var actions = expire(at: now)
         if let pointLostAt {
-            if hand.pose == .point && now - pointLostAt <= 0.18 {
+            if hand.pose == .point && now - pointLostAt <= s(0.18) {
                 candidateSince += now - pointLostAt
             } else {
                 candidate = nil
@@ -90,11 +116,11 @@ public struct GestureMachine {
         lastSeen = now
         if candidate != hand.pose { candidate = hand.pose; candidateSince = now }
         if hand.pose != .fist { fistConsumed = false }
-        if now - lastIntent > 1 { palmSelectedWindow = false }
+        if now - lastIntent > s(1) { palmSelectedWindow = false }
         let dwell = now - candidateSince
 
         guard armed else {
-            if hand.pose == .point && dwell >= 0.75 {
+            if hand.pose == .point && dwell >= s(0.75) {
                 armed = true; lastIntent = now
                 lastPointingAt = now
                 actions.append(.armed)
@@ -109,7 +135,7 @@ public struct GestureMachine {
             if hand.pose == .pinch {
                 lastIntent = now
                 actions.append(.drag(hand.anchor))
-            } else if dwell >= 0.14 {
+            } else if dwell >= s(0.14) {
                 dragging = false; fistPrimedAt = nil
                 actions.append(.release)
             }
@@ -127,7 +153,7 @@ public struct GestureMachine {
                     actions.append(.scroll(pixels))
                     scrollAnchorY = hand.anchor.y
                 }
-            } else if dwell >= 0.14 {
+            } else if dwell >= s(0.14) {
                 scrollAnchorY = nil
                 actions.append(.scrollEnded)
             }
@@ -138,13 +164,13 @@ public struct GestureMachine {
         case .point:
             // Closing a palm can briefly look like pointing as the fingers fold.
             // Keep the selected window until the user clearly starts aiming again.
-            if palmSelectedWindow && dwell < 0.16 { break }
+            if palmSelectedWindow && dwell < s(0.16) { break }
             lastIntent = now; fistPrimedAt = nil; palmOpenedAt = nil
             lastPointingAt = now
             palmSelectedWindow = false
             actions.append(.cursor(hand.aim))
         case .pinch:
-            if dwell >= 0.18 {
+            if dwell >= s(0.18) {
                 fistPrimedAt = nil; palmOpenedAt = nil
                 lastPointingAt = nil
                 palmSelectedWindow = false
@@ -152,7 +178,7 @@ public struct GestureMachine {
                 actions.append(.grab(hand.anchor))
             }
         case .twoFingers:
-            if dwell >= 0.24 {
+            if dwell >= s(0.24) {
                 fistPrimedAt = nil; palmOpenedAt = nil
                 lastPointingAt = nil
                 palmSelectedWindow = false
@@ -161,7 +187,7 @@ public struct GestureMachine {
                 actions.append(.scrollStarted)
             }
         case .fist:
-            if dwell >= 0.22 {
+            if dwell >= s(0.22) {
                 lastPointingAt = nil
                 if palmSelectedWindow {
                     palmSelectedWindow = false
@@ -171,9 +197,9 @@ public struct GestureMachine {
                     break
                 }
             }
-            if let opened = palmOpenedAt, candidateSince - opened <= Self.clickWindow {
+            if options.extraShortcuts, let opened = palmOpenedAt, candidateSince - opened <= clickWindow {
                 // A fist started before the deadline can finish its dwell after it.
-                if dwell >= 0.22 {
+                if dwell >= s(0.22) {
                     palmOpenedAt = nil
                     fistConsumed = true
                     lastIntent = now
@@ -181,13 +207,13 @@ public struct GestureMachine {
                 }
             } else {
                 palmOpenedAt = nil
-                if !fistConsumed && dwell >= 0.22 {
+                if options.fistThenPalmOpensMissionControl && !fistConsumed && dwell >= s(0.22) {
                     fistPrimedAt = now; lastIntent = now
                 }
             }
         case .palm:
-            guard dwell >= 0.18 else { break }
-            if let pointed = lastPointingAt, candidateSince - pointed <= 0.65 {
+            guard dwell >= s(0.18) else { break }
+            if let pointed = lastPointingAt, candidateSince - pointed <= clickWindow {
                 lastPointingAt = nil
                 fistPrimedAt = nil
                 palmOpenedAt = nil
@@ -197,23 +223,23 @@ public struct GestureMachine {
             } else if palmSelectedWindow {
                 lastIntent = now
             } else if let opened = palmOpenedAt {
-                if now - opened >= Self.clickWindow {
+                if now - opened >= clickWindow {
                     palmOpenedAt = nil
                     if now >= missionCooldownUntil {
                         actions.append(.missionControl)
-                        missionCooldownUntil = now + 2
+                        missionCooldownUntil = now + s(2)
                         lastIntent = now
                     }
                 }
-            } else if let primed = fistPrimedAt, now - primed <= 1.5 {
+            } else if let primed = fistPrimedAt, now - primed <= s(1.5) {
                 palmOpenedAt = now
                 fistPrimedAt = nil; lastIntent = now
             }
         case .other:
             // Allow the short transition between fist and palm, but don't carry a
             // primed command through an unrelated gesture indefinitely.
-            if let primed = fistPrimedAt, now - primed > 1.5 { fistPrimedAt = nil }
-            if let opened = palmOpenedAt, now - opened > Self.clickWindow { palmOpenedAt = nil }
+            if let primed = fistPrimedAt, now - primed > s(1.5) { fistPrimedAt = nil }
+            if let opened = palmOpenedAt, now - opened > clickWindow { palmOpenedAt = nil }
         }
         return actions
     }

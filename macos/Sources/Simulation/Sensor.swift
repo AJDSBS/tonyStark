@@ -54,15 +54,27 @@ public struct SensorProfile: Equatable {
     public var noise: NoiseModel
     /// Refresh rate of the display that shows the cursor.
     public var displayHz: Double
+    /// How far this hand can straighten and curl its fingers.
+    public var flexibility: HandFlexibility
+    /// The hand's own shake, added to where the camera sees it but not to where the user means it to be.
+    public var tremor: TremorModel?
+    /// The light on the hand and the room.
+    public var lighting: LightingCondition
 
     public init(name: String, fps: ClosedRange<Double>, fpsPeriod: Double = 7, intervalJitter: Double = 0.05,
                 latencyMs: Double, latencyJitterMs: Double = 3, handScale: Double = 1, distance: Double = 0.5,
                 handedness: Handedness = .right, camera: SimulatedCamera = SimulatedCamera(),
-                noise: NoiseModel = .typical, displayHz: Double = 60) {
+                noise: NoiseModel = .typical, displayHz: Double = 60, flexibility: HandFlexibility = .typical,
+                tremor: TremorModel? = nil, lighting: LightingCondition = .office) {
         self.name = name; self.fps = fps; self.fpsPeriod = fpsPeriod; self.intervalJitter = intervalJitter
         self.latencyMs = latencyMs; self.latencyJitterMs = latencyJitterMs; self.handScale = handScale
         self.distance = distance; self.handedness = handedness; self.camera = camera; self.noise = noise
-        self.displayHz = displayHz
+        self.displayHz = displayHz; self.flexibility = flexibility; self.tremor = tremor; self.lighting = lighting
+    }
+
+    /// This hand's shape.
+    public var shape: HandShape {
+        HandShape(scale: handScale, handedness: handedness, minCurl: flexibility.straightest, maxCurl: flexibility.tightest)
     }
 
     /// The profiles the scorecard sweeps: a slow webcam in poor light, a typical laptop camera,
@@ -95,89 +107,149 @@ public struct SyntheticStream {
     public let truthAim: (Double) -> Point?
 }
 
-public enum StreamGenerator {
-    public static let epoch = 1.0
-    static let referenceWidth = 640.0, referenceHeight = 480.0
+/// What one hand is doing at an instant, before the sensor sees it.
+public struct HandTruth {
+    public var present: Bool
+    public var blend: HandPoseBlend
+    public var center: Point
+    public var shape: HandShape
+    public init(present: Bool, blend: HandPoseBlend, center: Point, shape: HandShape) {
+        self.present = present; self.blend = blend; self.center = center; self.shape = shape
+    }
+}
 
-    public static func generate(_ scenario: Scenario, profile: SensorProfile, seed: UInt64) -> SyntheticStream {
+/// The sensor, one frame at a time: it is asked what the hands are doing at the frame's time and returns what
+/// the tracker would deliver. A scenario plays it open loop; a simulated person who reacts to prompts plays it
+/// closed loop, deciding what to do next from what the app has said so far.
+public struct SensorSimulator {
+    public let profile: SensorProfile
+    private let handCount: Int
+    private var timing: SeededRandom, jitter: SeededRandom, events: SeededRandom, pose: SeededRandom, latencyRandom: SeededRandom
+    private var tremorRandom: SeededRandom, lightRandom: SeededRandom
+    private let orientations: [(roll: Double, yaw: Double, pitch: Double)]
+    private var driftX: [OrnsteinUhlenbeck], driftY: [OrnsteinUhlenbeck]
+    private let phase: Double
+    private var tremor: [TremorSignal]
+    private var flickerFrames = 0, flickerFinger = 0, flickerHand = 0
+    private var lastWall = 0.0
+    /// The capture time of the next frame, in seconds from the start.
+    public private(set) var time = 0.0
+    private static let referenceWidth = 640.0, referenceHeight = 480.0
+
+    public init(profile: SensorProfile, seed: UInt64, handCount: Int) {
         let root = SeededRandom(seed: seed)
-        var timing = root.forked("timing"), jitter = root.forked("jitter"), events = root.forked("events")
-        var pose = root.forked("pose"), latencyRandom = root.forked("latency")
-        let noise = profile.noise
-        let camera = profile.camera
-        let shape = HandShape(scale: profile.handScale, handedness: profile.handedness)
+        self.profile = profile; self.handCount = handCount
+        var timing = root.forked("timing"), events = root.forked("events"), tremorRandom = root.forked("tremor")
+        jitter = root.forked("jitter"); pose = root.forked("pose"); latencyRandom = root.forked("latency")
+        lightRandom = root.forked("light")
         var tilt = root.forked("tilt")
-        let orientations = scenario.hands.map { _ in
+        orientations = (0..<handCount).map { _ in
             (roll: tilt.gaussian() * 0.05, yaw: 0.15 + tilt.gaussian() * 0.06, pitch: tilt.gaussian() * 0.05)
         }
-        var driftX = scenario.hands.map { _ in OrnsteinUhlenbeck(sigma: noise.driftSigma, tau: noise.driftTau, random: &events) }
-        var driftY = scenario.hands.map { _ in OrnsteinUhlenbeck(sigma: noise.driftSigma, tau: noise.driftTau, random: &events) }
-        let phase = timing.uniform(0, 2 * .pi)
+        let noise = profile.noise
+        driftX = (0..<handCount).map { _ in OrnsteinUhlenbeck(sigma: noise.driftSigma, tau: noise.driftTau, random: &events) }
+        driftY = (0..<handCount).map { _ in OrnsteinUhlenbeck(sigma: noise.driftSigma, tau: noise.driftTau, random: &events) }
+        phase = timing.uniform(0, 2 * .pi)
+        tremor = (0..<handCount).map { _ in TremorSignal(model: profile.tremor, random: &tremorRandom) }
+        self.timing = timing; self.events = events; self.tremorRandom = tremorRandom
+    }
 
-        func hand(_ index: Int, at t: Double, blend: HandPoseBlend, center: Point) -> TrackedHand {
-            let timeline = scenario.hands[index]
-            let o = orientations[index]
-            let handShape = timeline.shape ?? shape
-            let points = HandModel.rotated(HandModel.landmarks(blend, shape: handShape), roll: o.roll, yaw: o.yaw, pitch: o.pitch)
-            return HandModel.project(points, anchor: center, distance: profile.distance, camera: camera, handedness: handShape.handedness)
+    /// Skips ahead without delivering frames, for the stretches where nothing is looking.
+    public mutating func advance(to newTime: Double) { time = max(time, newTime) }
+
+    /// The next frame, or nil when the camera dropped it. `truth` gives the hands at the frame's time.
+    public mutating func step(truth: (Double) -> [HandTruth]) -> DeliveredFrame? {
+        let t = time
+        let lighting = profile.lighting
+        let noise = lighting.apply(to: profile.noise)
+        let camera = profile.camera
+        let fpsUpper = min(profile.fps.upperBound, lighting.maxFPS ?? .infinity), fpsLower = min(profile.fps.lowerBound, fpsUpper)
+        let rate = fpsLower + (fpsUpper - fpsLower) * (0.5 + 0.5 * sin(2 * .pi * t / profile.fpsPeriod + phase))
+        let interval = (1 / rate) * min(1.8, max(0.5, 1 + profile.intervalJitter * timing.gaussian()))
+        defer { time += interval }
+        for i in driftX.indices { driftX[i].advance(by: interval, random: &events); driftY[i].advance(by: interval, random: &events) }
+        for i in tremor.indices { tremor[i].advance(by: interval, random: &tremorRandom) }
+        if flickerFrames == 0, events.chance(noise.flickerRate * interval) {
+            flickerFrames = events.int(1...2); flickerFinger = events.int(1...4); flickerHand = events.int(0...max(0, handCount - 1))
         }
+        let flickering = flickerFrames > 0
+        if flickering { flickerFrames -= 1 }
+        if events.chance(noise.dropRate) { return nil }
+        var hands: [TrackedHand] = []
+        if !events.chance(noise.missRate) {
+            let truths = truth(t)
+            for (i, hand) in truths.enumerated() where hand.present {
+                var blend = hand.blend
+                if flickering, i == flickerHand {
+                    var digits = blend.digits
+                    digits[flickerFinger] = digits[flickerFinger] < 0.5 ? 0.9 : 0.05
+                    blend = HandPoseBlend(thumb: digits[0], index: digits[1], middle: digits[2], ring: digits[3], little: digits[4], pinch: blend.pinch)
+                }
+                let common = sqrt(noise.commonModeFraction), own = sqrt(1 - noise.commonModeFraction)
+                let sx = noise.landmarkJitterPixels / Self.referenceWidth, sy = noise.landmarkJitterPixels / Self.referenceHeight
+                let commonX = common * sx * jitter.gaussian(), commonY = common * sy * jitter.gaussian()
+                let shake = tremor[i].offset(distance: profile.distance, camera: camera)
+                let o = orientations[i]
+                let points = HandModel.rotated(HandModel.landmarks(blend, shape: hand.shape), roll: o.roll, yaw: o.yaw, pitch: o.pitch)
+                var tracked = HandModel.project(points, anchor: Point(hand.center.x + driftX[i].value + commonX + shake.x,
+                                                                      hand.center.y + driftY[i].value + commonY + shake.y),
+                                                distance: profile.distance, camera: camera, handedness: hand.shape.handedness)
+                var image = tracked.image, world = tracked.world
+                for name in TrackedHand.jointNames {
+                    if let p = image[name] { image[name] = Point(p.x + own * sx * jitter.gaussian(), p.y + own * sy * jitter.gaussian()) }
+                    if let w = world[name] {
+                        let s = noise.worldJitterMeters
+                        world[name] = Point3D(w.x + s * jitter.gaussian(), w.y + s * jitter.gaussian(), w.z + s * jitter.gaussian())
+                    }
+                }
+                tracked = TrackedHand(image: image, world: world, handedness: tracked.handedness)
+                hands.append(tracked)
+            }
+            if hands.count == 2, pose.chance(0.1) { hands.swapAt(0, 1) }
+        }
+        let capture = StreamGenerator.epoch + t
+        let latency = max(0, profile.latencyMs + lighting.extraLatencyMs + abs(latencyRandom.gaussian()) * profile.latencyJitterMs) / 1000
+        let wall = max(lastWall, capture + latency)
+        lastWall = wall
+        let light = lighting.stats(random: &lightRandom)
+        return DeliveredFrame(frame: HandFrame(source: "sim", time: capture, aspectRatio: camera.aspectRatio, hands: hands, light: light), wall: wall)
+    }
+}
 
+public enum StreamGenerator {
+    public static let epoch = 1.0
+
+    public static func generate(_ scenario: Scenario, profile: SensorProfile, seed: UInt64) -> SyntheticStream {
+        var sensor = SensorSimulator(profile: profile, seed: seed, handCount: scenario.hands.count)
+        let handShape = profile.shape
+        func truths(_ t: Double) -> [HandTruth] {
+            scenario.hands.map { timeline in
+                HandTruth(present: timeline.isPresent(at: t), blend: timeline.pose.value(at: t),
+                          center: timeline.center.value(at: t), shape: timeline.shape ?? handShape)
+            }
+        }
+        // The tilt of each hand is the sensor's, so the truth aim must use the same orientations: a second
+        // simulator with the same seed supplies them without drawing from the first.
+        let reference = SensorSimulator(profile: profile, seed: seed, handCount: scenario.hands.count)
         let truth: (Double) -> Point? = { t in
             guard let timeline = scenario.hands.first, timeline.isPresent(at: t) else { return nil }
-            return hand(0, at: t, blend: timeline.pose.value(at: t), center: timeline.center.value(at: t)).image["indexTip"]
+            return reference.truthTip(of: HandTruth(present: true, blend: timeline.pose.value(at: t), center: timeline.center.value(at: t),
+                                                    shape: timeline.shape ?? handShape), hand: 0)
         }
-
         var delivered: [DeliveredFrame] = []
-        var flickerFrames = 0
-        var flickerFinger = 0
-        var flickerHand = 0
-        var lastWall = 0.0
-        var t = 0.0
-        while t < scenario.duration {
-            let rate = profile.fps.lowerBound + (profile.fps.upperBound - profile.fps.lowerBound) *
-                (0.5 + 0.5 * sin(2 * .pi * t / profile.fpsPeriod + phase))
-            let interval = (1 / rate) * min(1.8, max(0.5, 1 + profile.intervalJitter * timing.gaussian()))
-            defer { t += interval }
-            for i in driftX.indices { driftX[i].advance(by: interval, random: &events); driftY[i].advance(by: interval, random: &events) }
-            if flickerFrames == 0, events.chance(noise.flickerRate * interval) {
-                flickerFrames = events.int(1...2); flickerFinger = events.int(1...4); flickerHand = events.int(0...max(0, scenario.hands.count - 1))
-            }
-            let flickering = flickerFrames > 0
-            if flickering { flickerFrames -= 1 }
-            if events.chance(noise.dropRate) { continue }
-            var hands: [TrackedHand] = []
-            if !events.chance(noise.missRate) {
-                for (i, timeline) in scenario.hands.enumerated() where timeline.isPresent(at: t) {
-                    var blend = timeline.pose.value(at: t)
-                    if flickering, i == flickerHand {
-                        var digits = blend.digits
-                        digits[flickerFinger] = digits[flickerFinger] < 0.5 ? 0.9 : 0.05
-                        blend = HandPoseBlend(thumb: digits[0], index: digits[1], middle: digits[2], ring: digits[3], little: digits[4], pinch: blend.pinch)
-                    }
-                    let common = sqrt(noise.commonModeFraction), own = sqrt(1 - noise.commonModeFraction)
-                    let sx = noise.landmarkJitterPixels / referenceWidth, sy = noise.landmarkJitterPixels / referenceHeight
-                    let commonX = common * sx * jitter.gaussian(), commonY = common * sy * jitter.gaussian()
-                    let c = timeline.center.value(at: t)
-                    var tracked = hand(i, at: t, blend: blend, center: Point(c.x + driftX[i].value + commonX, c.y + driftY[i].value + commonY))
-                    var image = tracked.image, world = tracked.world
-                    for name in TrackedHand.jointNames {
-                        if let p = image[name] { image[name] = Point(p.x + own * sx * jitter.gaussian(), p.y + own * sy * jitter.gaussian()) }
-                        if let w = world[name] {
-                            let s = noise.worldJitterMeters
-                            world[name] = Point3D(w.x + s * jitter.gaussian(), w.y + s * jitter.gaussian(), w.z + s * jitter.gaussian())
-                        }
-                    }
-                    tracked = TrackedHand(image: image, world: world, handedness: tracked.handedness)
-                    hands.append(tracked)
-                }
-                if hands.count == 2, pose.chance(0.1) { hands.swapAt(0, 1) }
-            }
-            let capture = epoch + t
-            let latency = max(0, profile.latencyMs + abs(latencyRandom.gaussian()) * profile.latencyJitterMs) / 1000
-            let wall = max(lastWall, capture + latency)
-            lastWall = wall
-            delivered.append(DeliveredFrame(frame: HandFrame(source: "sim", time: capture, aspectRatio: camera.aspectRatio, hands: hands), wall: wall))
+        while sensor.time < scenario.duration {
+            if let frame = sensor.step(truth: truths) { delivered.append(frame) }
         }
         return SyntheticStream(frames: delivered, epoch: epoch, truthAim: truth)
+    }
+}
+
+extension SensorSimulator {
+    /// Where the index fingertip is in the image for a hand that is exactly as the user means, with no sensor error.
+    public func truthTip(of hand: HandTruth, hand index: Int) -> Point? {
+        let o = orientations[index]
+        let points = HandModel.rotated(HandModel.landmarks(hand.blend, shape: hand.shape), roll: o.roll, yaw: o.yaw, pitch: o.pitch)
+        return HandModel.project(points, anchor: hand.center, distance: profile.distance, camera: profile.camera,
+                                 handedness: hand.shape.handedness).image["indexTip"]
     }
 }
