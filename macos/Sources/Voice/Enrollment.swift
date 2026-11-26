@@ -1,8 +1,11 @@
 import Foundation
 
-/// The phrases the owner reads once. They cover English vowels, fricatives, nasals and stops,
-/// and three include the wake word so the voice print has heard it.
-/// Keep in step with ENROLLMENT in scripts/voice/generate-corpus.py; the bench checks.
+/// The phrases the owner reads once. The first ten cover English vowels, fricatives, nasals and
+/// stops, three with the wake word. The last six are short, like the commands themselves (the
+/// wake word alone, five brief requests, a reply), so the voice print has heard the owner speak
+/// the way they will speak to it; on the synthetic development seeds this cut ECAPA's owner rejections
+/// at a 1% impostor rate from 28% to 20%. None of them is a phrase from the bench's command list.
+/// Keep in step with ENROLLMENT + ENROLLMENT_SHORT in scripts/voice/generate-corpus.py; the bench checks.
 public enum EnrollmentPrompts {
     public static let standard = [
         "Jarvis, show me the weather for this weekend.",
@@ -14,7 +17,13 @@ public enum EnrollmentPrompts {
         "A shy cowboy measured the huge orange pumpkin.",
         "Jarvis, turn the music down and pause the video.",
         "We watched yellow ships pull away from the harbor at noon.",
-        "Judge Rachel put the beige treasure in a wooden box."
+        "Judge Rachel put the beige treasure in a wooden box.",
+        "Jarvis.",
+        "Jarvis, lock the screen.",
+        "Hey Jarvis, show me my downloads folder.",
+        "Jarvis, zoom in on that photo.",
+        "Okay, Jarvis, go back.",
+        "Yes, that's right."
     ]
 }
 

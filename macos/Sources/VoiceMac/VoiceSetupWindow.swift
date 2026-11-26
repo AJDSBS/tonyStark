@@ -4,7 +4,7 @@ import AVFoundation
 import Voice
 
 /// The window behind "Set up voice…" and "Re-enroll owner voice…": models, then microphone
-/// access, then the ten enrollment phrases hosted from `EnrollmentViewModel`. Each step only
+/// access, then the sixteen enrollment phrases hosted from `EnrollmentViewModel`. Each step only
 /// starts when the owner presses its button; the only network use is the Whisper download they
 /// start here, and every file is checked against its pinned SHA-256.
 public final class VoiceSetupWindow: NSObject, NSWindowDelegate {
