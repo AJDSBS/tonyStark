@@ -92,7 +92,7 @@ def with_reverb(x, rt60, rate, rng):
 
 
 def augment(x, rate, k, seed):
-    """Enrollment copies under the conditions commands are spoken in. Mirrors EnrollmentAugmentation in Swift."""
+    """Copies of a clip under the conditions commands are spoken in: noise, reverb, a quiet voice."""
     rng = np.random.default_rng(seed)
     if k == 0: return with_noise(x, 20, rng)
     if k == 1: return with_noise(x, 10, rng)

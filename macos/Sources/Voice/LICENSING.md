@@ -11,7 +11,7 @@ either test tooling that never ships or were rejected.
 | [argmaxinc/whisperkit-coreml](https://huggingface.co/argmaxinc/whisperkit-coreml) @0f63a780, `openai_whisper-small.en` | Core ML Whisper weights, downloaded on first use and checked by SHA-256 | MIT | 486.5 MB |
 | [openai/whisper-small.en](https://huggingface.co/openai/whisper-small.en) @e8727524, tokenizer files | Tokenizer for the above | MIT (OpenAI Whisper) | 2.4 MB |
 | [speechbrain/spkrec-ecapa-voxceleb](https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb) @0f99f2d0 | Speaker embeddings (ECAPA-TDNN), converted to Core ML by `scripts/voice/convert-ecapa.py` | Apache-2.0 | Trained on VoxCeleb 1+2. The weights are a derived work of that training only; no VoxCeleb audio is used or shipped. No hosted Core ML build exists yet |
-| `Sources/VoiceMac/ECAPACohort.swift` | 120 cohort embeddings for threshold calibration | Generated here from synthetic voices (see below) | Embeddings of Piper LibriTTS-R voices; carry the CC BY 4.0 attribution below |
+| `Sources/Voice/ECAPACohort.swift` | 360 cohort embeddings (143 voices, development seeds 0, 4, 5) for threshold calibration | Generated here from synthetic voices (see below) | Embeddings of Piper LibriTTS-R voices; carry the CC BY 4.0 attribution below |
 | AVFoundation, Core ML, Security, AppKit | Microphone, inference, Keychain, speech output | Apple SDK | |
 
 ## Test tooling only (never shipped)
