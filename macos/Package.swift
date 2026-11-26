@@ -30,7 +30,7 @@ var targets: [Target] = [
     .testTarget(name: "SpatialSimulationTests", dependencies: ["SpatialSimulation", "Spatial", "Simulation", "Perception"]),
     .testTarget(name: "StarkTests", dependencies: ["StarkSimulation", "Simulation", "Intent", "Gestures", "Perception"]),
     .testTarget(name: "HologramTests", dependencies: ["Hologram", "HologramSimulation", "Intent", "Spatial", "Perception"]),
-    .testTarget(name: "PluginsTests", dependencies: ["Plugins", "Intent", "Gestures"]),
+    .testTarget(name: "PluginsTests", dependencies: ["Plugins", "HologramSimulation", "Intent", "Gestures"]),
     .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception"])
 ]
 var products: [Product] = [

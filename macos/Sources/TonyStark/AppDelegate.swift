@@ -4,8 +4,10 @@ import Actions
 import Diagnostics
 import Gestures
 import HUD
+import HologramUI
 import Intent
 import Perception
+import Plugins
 import Settings
 
 /// The composition root. It builds the modules, wires them together, and owns the
@@ -14,14 +16,24 @@ import Settings
 final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private var cameras: [String: Camera] = [:]
     private let hud = HUDPresenter()
-    private lazy var viewingAngle = ViewingAngleHUD(hud: hud)
+    let holo = HologramHUD()
+    var hologramSettings = HologramSettings()
+    let pluginRegistry = PluginRegistry()
+    private lazy var viewingAngle = ViewingAngleHUD(hud: hud, hologram: holo)
     private let debug = DebugTools()
     private let calibrationStore = CalibrationStore()
     let profileStore = ProfileStore()
     var interaction = InteractionProfile.standard
     var desktop = Desktop()
     private(set) lazy var control = DesktopActions(isLive: { [unowned self] in self.live })
-    lazy var engine = IntentEngine(context: self, executor: control, presenter: hud, layout: desktop)
+    private lazy var pluginEffects = AppPluginEffects(status: { [unowned self] in self.statusLabel })
+    private lazy var pluginHost = PluginHost(registry: pluginRegistry, effects: pluginEffects)
+    private lazy var executor: PluginDispatchingExecutor = {
+        let executor = PluginDispatchingExecutor(wrapping: control, host: pluginHost)
+        executor.onReport = { [weak self] report in DispatchQueue.main.async { self?.statusLabel.stringValue = report.summary } }
+        return executor
+    }()
+    lazy var engine = IntentEngine(context: self, executor: executor, presenter: HologramPresenter(wrapping: hud, hud: holo), layout: desktop)
     lazy var setup = SetupWindow(actions: self, hud: hud)
 
     var saved: [SavedCalibration] = []
@@ -66,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     var isCalibrating: Bool { calibrating }
     var pinchSensitivity: Double { setup.sensitivity.doubleValue }
     var routes: [Route] { availableCalibrations.map(\.route) }
+    var radialMenuItems: [RadialMenuItem] { RadialMenuItem.defaults + pluginRegistry.radialItems }
     var selectedCameraID: String? {
         let index = cameraPicker.indexOfSelectedItem
         return devices.indices.contains(index) ? devices[index].uniqueID : nil
@@ -85,6 +98,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         interaction = profileStore.loadOrDefault(hasEarlierCalibration: !saved.isEmpty)
         engine.profile = interaction
         engine.latency = debug.latency
+        hologramSettings = HologramSettingsStore().load()
+        applyHologramSettings()
+        pluginRegistry.grants = PluginGrantStore().load()
+        pluginRegistry.discover(in: Self.pluginsFolder)
         engine.rendersCursorExternally = true
         hud.ringFollowsDisplayLoop = true
         displayLoop.onRefresh = { [weak self] now in self?.refreshCursor(at: now) }
@@ -155,6 +172,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let accessibilityMenu = NSMenuItem(title: "Accessibility", action: nil, keyEquivalent: "")
         accessibilityMenu.submenu = makeAccessibilityMenu()
         menuBar.addItem(accessibilityMenu)
+        let hologramMenu = NSMenuItem(title: "Hologram", action: nil, keyEquivalent: "")
+        hologramMenu.submenu = makeHologramMenu()
+        menuBar.addItem(hologramMenu)
+        let pluginsMenu = NSMenuItem(title: "Plugins", action: nil, keyEquivalent: "")
+        pluginsMenu.submenu = makePluginsMenu()
+        menuBar.addItem(pluginsMenu)
         let debugMenu = NSMenuItem(title: "Debug", action: nil, keyEquivalent: "")
         debugMenu.submenu = debug.makeMenu()
         menuBar.addItem(debugMenu)

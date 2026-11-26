@@ -62,7 +62,12 @@ extension AppDelegate {
 
 extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard menu.title == "Accessibility" else { return }
+        switch menu.title {
+        case "Hologram": refreshHologramMenu(menu); return
+        case "Plugins": refreshPluginsMenu(menu); return
+        case "Accessibility": break
+        default: return
+        }
         let a = interaction.accessibility
         for item in menu.items {
             switch item.action {
