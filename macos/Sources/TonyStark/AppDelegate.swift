@@ -7,6 +7,7 @@ import HUD
 import Intent
 import Perception
 import Settings
+import Updates
 
 /// The composition root. It builds the modules, wires them together, and owns the
 /// session: which cameras run, whether live control is on, and where setup stands.
@@ -15,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private var cameras: [String: Camera] = [:]
     private let hud = HUDPresenter()
     private let debug = DebugTools()
+    private let updates = UpdatesMenu()
+    private let diagnostics = DiagnosticsController()
     private let calibrationStore = CalibrationStore()
     let profileStore = ProfileStore()
     var interaction = InteractionProfile.standard
@@ -80,6 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     // MARK: Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        diagnostics.start()
+        diagnostics.latency = { [weak self] in self?.debug.latency.snapshot() }
+        diagnostics.displayCount = { [weak self] in self?.desktop.ids.count ?? 0 }
+        diagnostics.cameraCount = { [weak self] in self?.devices.count ?? 0 }
+        diagnostics.updateChannel = { UpdateChannelStore().channel.rawValue }
+        diagnostics.report = { [weak self] message in self?.statusLabel.stringValue = message }
         saved = calibrationStore.load()
         interaction = profileStore.loadOrDefault(hasEarlierCalibration: !saved.isEmpty)
         engine.profile = interaction
@@ -146,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         for (title, action, key) in [("Show controller", #selector(showWindow), ""), ("Pause control", #selector(pause), ""), ("Quit Tony Stark", #selector(quit), "q")] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key); item.target = self; menu.addItem(item)
         }
+        updates.insertItems(into: menu, at: 2)
         statusItem.menu = menu
         let menuBar = NSMenu()
         let applicationMenu = NSMenuItem(title: "Tony Stark", action: nil, keyEquivalent: "")
@@ -157,6 +167,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         let debugMenu = NSMenuItem(title: "Debug", action: nil, keyEquivalent: "")
         debugMenu.submenu = debug.makeMenu()
         menuBar.addItem(debugMenu)
+        let diagnosticsMenu = NSMenuItem(title: "Diagnostics", action: nil, keyEquivalent: "")
+        diagnosticsMenu.submenu = diagnostics.makeMenu()
+        menuBar.addItem(diagnosticsMenu)
         NSApp.mainMenu = menuBar
     }
 

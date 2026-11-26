@@ -10,7 +10,7 @@ for ((i=0; i<${#args[@]}; i++)); do
   [ "${args[$i]}" = "--download-url-prefix" ] && prefix="${args[$((i+1))]}"
   [ "${args[$i]}" = "--channel" ] && channel="${args[$((i+1))]}"
 done
-dmg=$(ls "$dir"/*.dmg | head -n 1)
+dmg=$(find "$dir" -name "*.dmg" | head -n 1)
 size=$(wc -c < "$dmg" | tr -d ' ')
 sig=$(python3 -c 'import base64;print(base64.b64encode(bytes(64)).decode())')
 channel_line=""

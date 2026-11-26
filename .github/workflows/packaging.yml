@@ -1,0 +1,65 @@
+name: Packaging
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: Packaging scripts (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x -P SCRIPTDIR -s bash macos/scripts/*.sh macos/scripts/lib/common.sh macos/scripts/tests/run.sh macos/scripts/tests/shims/*
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:v1.7.12 -color
+      - name: Signing, notarization, DMG and appcast control flow (stand-in Apple tools)
+        run: bash macos/scripts/tests/run.sh
+
+  app:
+    name: Package app and disk image (macOS)
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with no secrets (ad hoc, Sparkle embedded)
+        run: bash scripts/build-app.sh
+      - name: Verify the ad hoc app
+        run: bash scripts/verify-app.sh "build/Tony Stark.app" --mode adhoc
+      - name: Sparkle is linked and the executable can find it
+        run: |
+          otool -L "build/Tony Stark.app/Contents/MacOS/TonyStark" | grep -F "@rpath/Sparkle.framework"
+          otool -l "build/Tony Stark.app/Contents/MacOS/TonyStark" | grep -F "@executable_path/../Frameworks"
+          test ! -e "build/Tony Stark.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
+          codesign -dvv "build/Tony Stark.app/Contents/Frameworks/Sparkle.framework" 2>&1 | grep -F "Identifier=org.sparkle-project.Sparkle"
+      - name: Disk image
+        run: |
+          bash scripts/make-dmg.sh
+          dmg="$(ls build/TonyStark-*-adhoc-UNSIGNED.dmg)"
+          hdiutil verify "$dmg"
+          mountpoint="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg"
+          trap 'hdiutil detach "$mountpoint" || true' EXIT
+          test -L "$mountpoint/Applications"
+          codesign --verify --deep --strict --verbose=2 "$mountpoint/Tony Stark.app"
+      - name: Dev-identity build with a throwaway self-signed certificate
+        # Exercises the designated-requirement path with real codesign. Whether a runner lets an untrusted
+        # self-signed identity sign is an environment property, so a failure here is reported but does not fail the job.
+        continue-on-error: true
+        run: |
+          identity="$(bash scripts/tests/make-test-identity.sh)"
+          SIGN_IDENTITY="$identity" SIGNING_KEYCHAIN="$RUNNER_TEMP/tonystark-test.keychain-db" bash scripts/build-app.sh
+          bash scripts/verify-app.sh "build/Tony Stark.app" --mode dev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adhoc-app-and-dmg-UNSIGNED
+          path: macos/build/*.dmg
+          retention-days: 7
+          if-no-files-found: error

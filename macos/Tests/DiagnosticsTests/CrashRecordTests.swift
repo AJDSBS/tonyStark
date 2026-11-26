@@ -47,6 +47,34 @@ final class CrashRecordTests: XCTestCase {
         XCTAssertNil(CrashRecordParser.parse(record(["kind=signal", "time=1790000000", String(repeating: "x", count: CrashRecordParser.maximumBytes)])))
     }
 
+    func testTheWriterAndTheParserAgree() throws {
+        let text = CrashRecordFormat.record(kind: .exception, time: Date(timeIntervalSince1970: 1_790_000_000), signal: 6,
+                                            exception: "NSRangeException", frames: [0x100000010, 0x500], base: 0x100000000, end: 0x100100000,
+                                            version: "1.2.0", build: "45", revision: "0123abc")
+        let summary = try XCTUnwrap(CrashRecordParser.parse(Data(text.utf8)))
+        XCTAssertEqual(summary.kind, .exception)
+        XCTAssertEqual(summary.signal, "SIGABRT")
+        XCTAssertEqual(summary.exceptionName, "NSRangeException")
+        XCTAssertEqual(summary.frames, [.init(module: "main", offset: 0x10), .init(module: "other", offset: nil)])
+        XCTAssertEqual([summary.appVersion, summary.appBuild, summary.revision], ["1.2.0", "45", "0123abc"])
+    }
+
+    func testTheWriterCannotBeMadeToEmitAnInjectedLine() throws {
+        let text = CrashRecordFormat.record(kind: .signal, time: Date(timeIntervalSince1970: 1_790_000_000),
+                                            exception: "Boom\nreason=/Users/alice/secret", version: "1.0\nkind=signal", build: "1\nframe=0x1", revision: "abc\n")
+        XCTAssertFalse(text.contains("alice"))
+        XCTAssertEqual(text.split(separator: "\n").filter { $0.hasPrefix("kind=") }.count, 1)
+        XCTAssertFalse(text.contains("frame="))
+    }
+
+    func testTheRecordTheSignalHandlerBuildsFromThePreambleParses() throws {
+        var text = CrashRecordFormat.preamble(kind: .signal, base: 0x104000000, end: 0x104800000, version: "0.1.0", build: "1", revision: nil)
+        text += "signal=11\ntime=1790000000\nframe=0x104000abc\nframe=0x18a000000\n"
+        let summary = try XCTUnwrap(CrashRecordParser.parse(Data(text.utf8)))
+        XCTAssertEqual(summary.signal, "SIGSEGV")
+        XCTAssertEqual(summary.frames.first, .init(module: "main", offset: 0xabc))
+    }
+
     func testFrameCountIsCapped() throws {
         let frames = (0..<500).map { "frame=0x\(String(0x100000000 + $0 * 16, radix: 16))" }
         let summary = try XCTUnwrap(CrashRecordParser.parse(record(["kind=signal", "time=1790000000"] + frames)))
