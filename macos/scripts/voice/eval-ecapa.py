@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real ECAPA-TDNN speaker embeddings for every clip of a synthetic voice corpus, on CPU.
+"""Real speaker embeddings (ECAPA-TDNN fused with CAM++) for every clip of a synthetic voice corpus, on CPU.
 
 Usage:
     python3 scripts/voice/eval-ecapa.py --corpus voice-corpus --out embeddings-ecapa.json
@@ -7,11 +7,18 @@ Usage:
 The output feeds the same Swift scoring, calibration and gates as the portable embedder:
     tonystark-bench --suite voice --corpus voice-corpus --embeddings embeddings-ecapa.json
 
-Model: speechbrain/spkrec-ecapa-voxceleb (Apache-2.0; trained on VoxCeleb 1+2), pinned to
-a Hugging Face revision and verified by SHA-256. Features, sentence mean normalisation and
-the embedding model are exactly SpeechBrain's EncoderClassifier.encode_batch path
-(normalize=False), which is what SpeechBrain's own verification uses. Each clip is cropped
-to its speech plus 0.2 s on each side, the span the app's voice activity detector hands over.
+Models, each pinned to a Hugging Face revision and verified by SHA-256:
+- speechbrain/spkrec-ecapa-voxceleb (Apache-2.0; trained on VoxCeleb 1+2). Features, sentence
+  mean normalisation and the embedding model are exactly SpeechBrain's
+  EncoderClassifier.encode_batch path (normalize=False), which is what SpeechBrain's own
+  verification uses.
+- Wespeaker/wespeaker-voxceleb-campplus-LM (Apache-2.0; trained on VoxCeleb 2), run with
+  onnxruntime on torchaudio's Kaldi filterbank with mean normalisation, as WeSpeaker does.
+--model fused (the default, what the app ships) writes each clip's two L2-normalised
+embeddings concatenated and scaled by 1/sqrt(2), exactly as Voice's ConcatenatedSpeakerEmbedder
+does, so a cosine is the mean of the two models' cosines. --model ecapa writes ECAPA alone.
+Each clip is cropped to its speech plus 0.2 s on each side, the span the app's voice activity
+detector hands over.
 Requirements: scripts/voice/requirements-offline.txt. Not shipped with the app.
 """
 import argparse
@@ -32,6 +39,11 @@ FILES = {
     "hyperparams.yaml": "6f78854fa04ba59e761437b76a2575d3aba5e5016de3e9b69f0c9a5077fb1a41",
 }
 MODEL = f"speechbrain/spkrec-ecapa-voxceleb@{REVISION}"
+CAMPLUS_REVISION = "c5e01c6fcffcce160861e7e79782828320192b5c"
+CAMPLUS_FILE = "voxceleb_CAM++_LM.onnx"
+CAMPLUS_SHA256 = "1068e4ac3a76bb9c769e6816ef30bf89363f6e966f1d938210cb8ed4038f8e93"
+CAMPLUS_MODEL = f"Wespeaker/wespeaker-voxceleb-campplus-LM@{CAMPLUS_REVISION}"
+FUSED_MODEL = f"{MODEL}+{CAMPLUS_MODEL}"
 
 
 def fetch(cache):
@@ -46,6 +58,38 @@ def fetch(cache):
             raise SystemExit(f"{name}: checksum mismatch")
         path.write_bytes(data)
     return cache
+
+
+def fetch_campplus(cache):
+    cache.mkdir(parents=True, exist_ok=True)
+    path = cache / CAMPLUS_FILE
+    if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == CAMPLUS_SHA256:
+        return cache
+    print(f"Downloading {CAMPLUS_FILE}…", flush=True)
+    url = f"https://huggingface.co/Wespeaker/wespeaker-voxceleb-campplus-LM/resolve/{CAMPLUS_REVISION}/{CAMPLUS_FILE.replace('+', '%2B')}"
+    data = urllib.request.urlopen(url, timeout=600).read()
+    if hashlib.sha256(data).hexdigest() != CAMPLUS_SHA256:
+        raise SystemExit(f"{CAMPLUS_FILE}: checksum mismatch")
+    path.write_bytes(data)
+    return cache
+
+
+def load_campplus(cache, threads=1):
+    import onnxruntime
+    import torchaudio
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = threads
+    session = onnxruntime.InferenceSession(str(cache / CAMPLUS_FILE), options, providers=["CPUExecutionProvider"])
+    name = session.get_inputs()[0].name
+
+    def embed(samples):
+        wav = torch.from_numpy(np.asarray(samples, dtype=np.float32)).unsqueeze(0) * 32768.0
+        feats = torchaudio.compliance.kaldi.fbank(wav, num_mel_bins=80, frame_length=25, frame_shift=10, dither=0.0,
+                                                  sample_frequency=16000, window_type="hamming")
+        feats = feats - feats.mean(dim=0)
+        vector = session.run(None, {name: feats.unsqueeze(0).numpy()})[0].ravel().astype(np.float64)
+        return vector / np.linalg.norm(vector)
+    return embed
 
 
 def load_model(cache):
@@ -115,10 +159,16 @@ def main():
                         help="also embed this many augmented copies of each enrollment clip, keyed <id>~aug<k>")
     parser.add_argument("--augment-roles", default="enroll", help="comma-separated roles whose clips get augmented copies")
     parser.add_argument("--only-augmented", action="store_true", help="embed only clips of the augmented roles (and their copies)")
-    parser.add_argument("--cache", type=Path, default=Path(os.environ.get("TONYSTARK_VOICE_CACHE", Path.home() / ".cache" / "tonystark-voice")) / "ecapa")
+    parser.add_argument("--model", default="fused", choices=["fused", "ecapa"])
+    parser.add_argument("--cache", type=Path, default=Path(os.environ.get("TONYSTARK_VOICE_CACHE", Path.home() / ".cache" / "tonystark-voice")))
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
-    embed = load_model(fetch(args.cache))
+    ecapa = load_model(fetch(args.cache / "ecapa"))
+    if args.model == "fused":
+        campplus = load_campplus(fetch_campplus(args.cache / "campplus"), args.threads)
+        embed = lambda samples: np.concatenate([ecapa(samples), campplus(samples)]) / np.sqrt(2)
+    else:
+        embed = ecapa
     manifest = json.loads((args.corpus / "manifest.json").read_text())
     out, seconds, started = {}, 0.0, time.time()
     roles = set(args.augment_roles.split(","))
@@ -133,7 +183,7 @@ def main():
                 copy = augment(samples[a:b].astype(np.float64), rate, k, seed=1000 * index + k).astype(np.float32)
                 out[f"{clip['id']}~aug{k}"] = [round(float(v), 6) for v in embed(copy)]
     elapsed = time.time() - started
-    args.out.write_text(json.dumps({"model": MODEL, "dimension": 192, "device": f"cpu ({args.threads} threads, torch {torch.__version__})",
+    args.out.write_text(json.dumps({"model": FUSED_MODEL if args.model == "fused" else MODEL, "dimension": len(next(iter(out.values()))), "device": f"cpu ({args.threads} threads, torch {torch.__version__})",
                                     "embeddings": out}))
     print(f"{len(out)} clips, {seconds / 60:.1f} min of speech, {elapsed:.1f} s on CPU ({1000 * elapsed / max(1, len(out)):.0f} ms per clip, "
           f"real-time factor {elapsed / max(seconds, 1e-9):.3f})")

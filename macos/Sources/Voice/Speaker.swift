@@ -102,6 +102,38 @@ public final class ReferenceSpeakerEmbedder: SpeakerEmbedder {
     }
 }
 
+/// Two or more speaker models as one: each part's L2-normalised voice print, concatenated and
+/// scaled by 1/sqrt(n), so a cosine between two fused prints is the mean of the parts' cosines and
+/// the scoring, calibration and template code need nothing new. The model ID joins the parts' IDs
+/// with "+", so a template made with ECAPA alone is never scored against the fused print.
+/// scripts/voice/eval-ecapa.py --model fused computes exactly this for the bench.
+public final class ConcatenatedSpeakerEmbedder: SpeakerEmbedder {
+    public let parts: [SpeakerEmbedder]
+    public let modelID: String
+    public let dimension: Int
+
+    public init(_ parts: [SpeakerEmbedder]) {
+        self.parts = parts
+        modelID = parts.map(\.modelID).joined(separator: "+")
+        dimension = parts.reduce(0) { $0 + $1.dimension }
+    }
+
+    public func embed(_ samples: [Float], sampleRate: Double) -> [Float]? {
+        var out: [Float] = []
+        out.reserveCapacity(dimension)
+        for part in parts {
+            guard let print = part.embed(samples, sampleRate: sampleRate), print.count == part.dimension else { return nil }
+            out += Vector.normalized(print)
+        }
+        return Vector.normalized(out)
+    }
+
+    /// The fused print of voice prints the parts already made, in the parts' order.
+    public static func fuse(_ prints: [[Float]]) -> [Float] {
+        Vector.normalized(prints.flatMap(Vector.normalized))
+    }
+}
+
 /// How a test embedding is scored against the enrolled voice.
 public enum ScoringMethod: String, Codable, Sendable {
     /// Cosine similarity to the mean of the enrollment embeddings.
@@ -124,12 +156,16 @@ public struct SpeakerTemplate: Codable, Equatable, Sendable {
     public var cohortDeviation: Double
     public var calibration: CalibrationReport
     public var created: Date
+    /// What the template learned from accepted commands since enrollment, with the frozen enrollment
+    /// print; nil until the first update (and in templates saved before adaptation existed).
+    public var adaptation: TemplateAdaptation?
 
     public init(modelID: String, embeddings: [[Float]], centroid: [Float], scoring: ScoringMethod, threshold: Double,
-                cohortMean: Double, cohortDeviation: Double, calibration: CalibrationReport, created: Date) {
+                cohortMean: Double, cohortDeviation: Double, calibration: CalibrationReport, created: Date,
+                adaptation: TemplateAdaptation? = nil) {
         self.modelID = modelID; self.embeddings = embeddings; self.centroid = centroid; self.scoring = scoring
         self.threshold = threshold; self.cohortMean = cohortMean; self.cohortDeviation = cohortDeviation
-        self.calibration = calibration; self.created = created
+        self.calibration = calibration; self.created = created; self.adaptation = adaptation
     }
 }
 
@@ -208,26 +244,9 @@ public enum ThresholdCalibration {
                                        calibration: CalibrationReport(genuineScores: [], cohortCount: cohort.count, cohortQuantileScore: 0,
                                                                       cohortMaxScore: 0, rule: "", enrollmentRejectRate: 0),
                                        created: now)
-        let impostor = cohort.indices.map { i -> Double in
-            var others = cohort
-            others.remove(at: i)
-            var held = template
-            let s = topStatistics(centroid, cohort: others, k: policy.topK)
-            held.cohortMean = s.mean; held.cohortDeviation = s.deviation
-            return SpeakerVerifier(template: held, cohort: others, topK: policy.topK).score(cohort[i])
-        }
-        let quantile: Double
-        let ruleText: String
-        switch policy.rule {
-        case .cohortQuantile(let q):
-            quantile = Vector.quantile(impostor, q)
-            ruleText = "q\(q) of \(cohort.count) cohort scores"
-        case .gaussianTail(let z):
-            let stats = Vector.meanAndDeviation(impostor)
-            quantile = stats.mean + z * stats.deviation
-            ruleText = "mean + \(z) sd of \(cohort.count) cohort scores"
-        }
-        template.threshold = quantile + policy.margin
+        let tail = threshold(centroid: centroid, cohort: cohort, policy: policy, template: template)
+        let quantile = tail.quantile, ruleText = tail.rule, impostor = tail.impostor
+        template.threshold = tail.threshold
         let genuine = enrollment.indices.map { i -> Double in
             var rest = enrollment
             rest.remove(at: i)
@@ -244,6 +263,33 @@ public enum ThresholdCalibration {
             enrollmentRejectRate: rejectRate)
         if enforceSeparation, rejectRate > policy.maximumEnrollmentRejectRate { throw CalibrationError.poorSeparation(enrollmentRejectRate: rejectRate) }
         return template
+    }
+
+    /// The threshold `policy` sets for a template centred on `centroid`: each cohort voice is scored
+    /// against it with that voice left out of the cohort, then the rule is applied to those scores.
+    static func threshold(centroid: [Float], cohort: [[Float]], policy: CalibrationPolicy, template: SpeakerTemplate)
+        -> (threshold: Double, quantile: Double, rule: String, impostor: [Double]) {
+        let impostor = cohort.indices.map { i -> Double in
+            var others = cohort
+            others.remove(at: i)
+            var held = template
+            held.centroid = centroid
+            let s = topStatistics(centroid, cohort: others, k: policy.topK)
+            held.cohortMean = s.mean; held.cohortDeviation = s.deviation
+            return SpeakerVerifier(template: held, cohort: others, topK: policy.topK).score(cohort[i])
+        }
+        let quantile: Double
+        let ruleText: String
+        switch policy.rule {
+        case .cohortQuantile(let q):
+            quantile = Vector.quantile(impostor, q)
+            ruleText = "q\(q) of \(cohort.count) cohort scores"
+        case .gaussianTail(let z):
+            let stats = Vector.meanAndDeviation(impostor)
+            quantile = stats.mean + z * stats.deviation
+            ruleText = "mean + \(z) sd of \(cohort.count) cohort scores"
+        }
+        return (quantile + policy.margin, quantile, ruleText, impostor)
     }
 
     static func topStatistics(_ embedding: [Float], cohort: [[Float]], k: Int) -> (mean: Double, deviation: Double) {
