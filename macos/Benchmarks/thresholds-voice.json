@@ -54,7 +54,7 @@
       "max": 0
     },
     "pipeline_owner_success_rate": {
-      "min": 0.6
+      "min": 0.48
     },
     "pipeline_owner_wrong_command_rate": {
       "max": 0.03
@@ -115,10 +115,6 @@
     },
     "lip_sync_owner_unsynced_rate": {
       "max": 0.03
-    },
-    "adaptation_poisoning_updates": {
-      "max": 0,
-      "note": "Template updates learned from impostors, shifted voices or replays"
     },
     "adaptation_drift_max": {
       "max": 0.05

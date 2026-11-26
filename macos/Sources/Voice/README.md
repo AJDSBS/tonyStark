@@ -112,6 +112,23 @@ selection. Seeds 10–12 are the judge, and the cohort comes from development se
 If seed 1, which CI gates, fails any existing gate with the candidate, the app keeps Phase 6's
 operating point (ECAPA, ten phrases), and the candidate's numbers are reported but not shipped.
 
+Result. With the candidate, seed 1 failed three existing gates (impostor FAR 3.0%, piper
+impostor FAR 4.2%, impostor commands executed 2.3%), so the app keeps ECAPA with ten phrases.
+Speaker numbers on fresh seeds 10–12, pooled, with Wilson 95% intervals (CPU, synthetic voices):
+
+| | Owner FRR | Impostor FAR | EER |
+| --- | --- | --- | --- |
+| Shipped: ECAPA, ten phrases | 25.5% (20.1–31.7) | 0.17% (0.05–0.61) | 5.1% |
+| Candidate: ECAPA + CAM++, sixteen phrases | 22.7% (17.6–28.7) | 0.25% (0.09–0.74) | 3.2% |
+| Shipped, on seen seeds 1–3 | 31.5% (25.7–38.0) | 0.76% (0.40–1.43) | 4.6% |
+| Candidate, on seen seeds 1–3 | 21.8% (16.8–27.7) | 1.18% (0.70–1.97) | 4.5% |
+
+Neither is near the 3% FRR at 1% FAR target, and on seeds 10–12 the two FRR intervals overlap.
+The liveness defences (`ReplayDetector`, `LipSync`, `LivenessPolicy`) do not depend on the speaker
+model. `VoicePipeline.replayDetector`, `.lips` and `.adaptation` are off unless the app sets them.
+Template adaptation learned from a pitch-shifted copy of the owner on one owner in each of seeds 2
+and 12, so it should stay off until real voices show it is safe.
+
 ## What the simulator cannot show
 
 Real voices are far more distinct than Piper's synthetic speakers (cross-speaker cosine
