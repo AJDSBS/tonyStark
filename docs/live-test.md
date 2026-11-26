@@ -19,7 +19,7 @@ Clone or download the repository on that Mac; the script is plain bash and needs
 cd macos
 bash scripts/live-test.sh --list         # the sections, their time boxes and which phase each needs
 bash scripts/live-test.sh --core         # about 46 minutes: the things only a Mac can prove
-bash scripts/live-test.sh                # everything, about 108 minutes
+bash scripts/live-test.sh                # everything, about 114 minutes
 bash scripts/live-test.sh --section voice,spatial   # pick sections
 ```
 
@@ -32,7 +32,7 @@ The report lands in `~/TonyStark-live-test/live-test-<timestamp>.md`. At the end
 The phases land separately, so a build may not have all of them. Two mechanisms keep the session honest:
 
 - A section marked **Needs Phase N** asks first whether that phase is in the build and skips itself if not. `onboard` and `access` need Phase 2, `voice` needs Phase 3, `face` and `spatial` need Phase 4.
-- Inside `spatial` and `voice` a **gate** step (`spatial.wired`, `voice.wired`) asks whether the thing the next steps need can actually be reached from the app: the screen calibration flow, or voice enrollment. Answer anything but **p** and the rest of that section is recorded as skipped. As of the phase branches, the app window did not yet reach either, so expect to skip there until they are wired in. The library and the simulation exist; this session is what tells you whether a person can use them.
+- Inside `spatial` and `voice` a **gate** step (`spatial.wired`, `voice.wired`) asks whether the thing the next steps need can actually be reached from the app: the screen calibration flow, or voice enrollment. Answer anything but **p** and the rest of that section is recorded as skipped. Phase 7 wired both into the app (guided setup and the Setup menu reach screen calibration; Voice → Set up voice… reaches enrollment), so expect to pass these gates. They stay as a guard: a build that lost the wiring skips the section instead of failing every step in it.
 
 Automatic checks that depend on the build record an informational line instead of a failure when the thing is not expected yet. The face model is optional until Phase 4 is in the build; the hand model is always required.
 
@@ -43,18 +43,19 @@ The order puts what is cheapest and most informative first, and the section that
 | # | Section | Minutes | Tier | What it proves |
 | --- | --- | ---: | --- | --- |
 | 1 | `pre` Preflight | 3 | core | The installed app is signed with the stable requirement, hardened, notarized, passes Gatekeeper, and has its bundled models. Starts the timing log. |
-| 2 | `onboard` Setup, calibration, personal gestures | 8 | core | Setup time, the permission flow, calibration accuracy, retry on a bad capture, pose enrollment. **Needs Phase 2.** |
+| 2 | `onboard` Setup, calibration, personal gestures | 8 | core | The guided setup card that opens first, setup time, the permission flow, calibration accuracy, retry on a bad capture, pose enrollment, the practice click, and the four-target fallback. **Needs Phase 2.** |
 | 3 | `point` Pointing, hold, smoothness | 6 | core | Cursor feel at 60 and 120 Hz, target hold, release, hand loss, Esc, latency overlay. |
 | 4 | `actions` Click, scroll, minimize, grab | 8 | core | Every single-hand command, and 30-second negative tests (typing, mouse, waving, scratching). |
 | 5 | `twohand` Two-hand and Mission Control | 5 | core | Tab and window close, double clap, fist and palm sequences, Esc. |
 | 6 | `access` Accessibility menu and lighting | 6 | full | Steady the cursor, hold time, dwell, one-handed mode, reduce motion, persistence, dim and backlit rooms. **Needs Phase 2.** |
 | 7 | `face` Face tracking and viewing-angle HUD | 8 | full | HUD scales with distance, iris depth at 0.5 to 2 m, glasses, face lost, CPU cost, and the physical display sizes macOS reports. **Needs Phase 4.** |
-| 8 | `spatial` Screen model, ray pointing, air trackpad | 18 | full | Calibration of a laptop and monitor, chair moves, TV and projector, mode switch without a jump, hysteresis, a knocked webcam, multi-monitor. **Needs Phase 4.** |
-| 9 | `voice` Voice: Jarvis, owner lock, guests | 30 | full | Microphone prompt, enrollment, wake word, near-miss words, chatter, face presence, owner and impostor rates, replay, guest, risky commands, "move this window there", latency, power. **Needs Phase 3.** |
-| 10 | `privacy` Privacy and diagnostics | 6 | core | No network connections, the report shows only numbers, a forced crash is recorded, nothing is sent. |
-| 11 | `update` Updates and permission continuity | 10 | core | Sparkle old-to-new, grants survive, same designated requirement, voice enrollment survives, the second-launch automatic-check question. |
+| 8 | `spatial` Screen model, ray pointing, air trackpad | 18 | full | "Where are your screens" for a laptop and monitor, chair moves, TV and projector, mode switch without a jump, hysteresis, a knocked webcam and the recalibration hint, the aim check, the pointing choice, multi-monitor. **Needs Phase 4.** |
+| 9 | `voice` Voice: Jarvis, owner lock, guests | 30 | full | Microphone prompt, enrollment, wake word, near-miss words, chatter, face presence, owner and impostor rates, replay, guest, risky commands answered with the confirm gesture, "move this window there", latency, power. **Needs Phase 3.** |
+| 10 | `help` Help, radial menu and plugins | 6 | full | The Help window, the radial menu's Help and plugin wedges, a plugin allowed and run from the radial menu and by voice. |
+| 11 | `privacy` Privacy and diagnostics | 6 | core | No network connections, the report shows only numbers, a forced crash is recorded, nothing is sent. |
+| 12 | `update` Updates and permission continuity | 10 | core | Sparkle old-to-new, grants survive, same designated requirement, voice enrollment survives, the second-launch automatic-check question. |
 
-The gesture sections come before voice and screens because they share one calibration. Privacy comes after everything so the network check covers a long session. Update is last because it replaces the installed app. The times add up to about 108 minutes; they assume the setup in "Before you start" is ready, and the voice section is the one most likely to run long.
+The gesture sections come before voice and screens because they share one calibration. Privacy comes after everything so the network check covers a long session. Update is last because it replaces the installed app. The times add up to about 114 minutes; they assume the setup in "Before you start" is ready, and the voice section is the one most likely to run long.
 
 ## Pass criteria that are numbers
 
@@ -93,7 +94,23 @@ Be ready for the voice numbers to come out below the targets: the simulation its
 
 ## Names that may change at integration
 
-The steps use the names in the phase branches: the **Accessibility** menu with *Steady the cursor* (Off, Automatic (notice a tremor), Always, for a strong tremor) and *Gesture hold time*, wake word "Jarvis", guest mode, the confirm gesture, "move this window there", the face HUD, air-trackpad mode. Three of them are not yet reachable from the app window at the time of writing: the new onboarding steps, the screen calibration flow, and voice enrollment. The steps say so and gate on it. When a phase lands under a different menu or step name, update `macos/scripts/live-test.steps`; the format is documented at the top of that file, and a test checks that every record is well formed and that no step is a placeholder.
+The steps use the names in the phase branches: the **Accessibility** menu with *Steady the cursor* (Off, Automatic (notice a tremor), Always, for a strong tremor) and *Gesture hold time*, wake word "Jarvis", guest mode, the confirm gesture, "move this window there", the face HUD, air-trackpad mode. Phase 7 made all of them reachable. Where to find each in the running app:
+
+| What | Where |
+| --- | --- |
+| Guided setup (camera, show your hand, circles, pose enrollment, practice click, window control) | Opens by itself on a first launch with no calibration; otherwise Setup → Guided setup… |
+| Where are your screens (screen model for ray pointing) | Starts by itself after guided setup when your face was seen; otherwise Setup → Where are your screens… |
+| Aim check | Setup → Check my aim |
+| Spatial or four-point pointing | Setup → Pointing; the old four-target calibration is Setup → Four-target calibration (fallback)… |
+| Confirm gesture for risky voice commands | An open palm held 0.6 s confirms, a fist held 0.45 s declines; Return and Esc still work (Voice menu) |
+| Gesture, voice and plugin help | Help → Gestures, voice and plugins, and the Help wedge of the radial menu |
+| Plugin commands | Radial menu wedges, and voice phrases such as "say hello" once the plugin's permission is allowed |
+
+When a phase lands under a different menu or step name, update `macos/scripts/live-test.steps`; the format is documented at the top of that file, and a test checks that every record is well formed and that no step is a placeholder.
+
+## What only this session can prove about the wiring
+
+The headless test (`AppPathEndToEndTests`) drives the same `AppComposition` the app builds with simulated sensors: onboarding, "where are your screens", ray pointing, a palm click and a voice confirm answered by hand. It cannot tell you that the AppKit windows draw and take clicks, that the camera reaches the session at the right rate, that the Mac's real display sizes and the camera's field of view calibrate well, that the face and hand trackers agree on timing, or that the palm and fist hold times feel right with a real hand. Those are the steps in `onboard`, `spatial`, `voice.risky` and `help`.
 
 ## Things this session cannot decide for you
 
