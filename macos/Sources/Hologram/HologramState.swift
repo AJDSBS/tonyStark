@@ -114,8 +114,8 @@ public struct HologramState {
         addToast(to: &scene, at: time)
         addPulses(to: &scene, at: time)
         if effects >= .noTrails { scene.polylines.removeAll { $0.isTrail } }
-        if effects >= .noGlow { scene.glows.removeAll() }
-        if effects >= .minimal { scene.grids.removeAll() }
+        if effects >= .noGlow || reduceTransparency { scene.glows.removeAll() }
+        if effects >= .minimal || reduceTransparency { scene.grids.removeAll() }
         return scene
     }
 

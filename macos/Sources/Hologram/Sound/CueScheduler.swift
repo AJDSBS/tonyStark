@@ -77,7 +77,7 @@ public struct CueScheduler {
 
 /// Sums voices into stereo blocks with a soft limiter, so any burst stays under full scale. The audio engine's render
 /// callback calls `render`; everything else is called from the thread that owns the mixer.
-public struct CueMixer {
+public struct CueMixer: Sendable {
     public private(set) var voices: [SoundVoice] = []
     public static let limiterKnee: Float = 0.8
 

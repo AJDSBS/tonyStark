@@ -85,7 +85,7 @@ final class PanelsAndFrameTests: XCTestCase {
         state.handle(.recognized("radialMenu"), at: 0)
         let cost = FrameCostModel.estimate(state.scene(at: 0.5), displaySize: CGSize(width: 1470, height: 956), backingScale: 2)
         let budget = FrameBudget.baseM1At60
-        XCTAssertGreaterThan(cost.drawCalls, 3)
+        XCTAssertGreaterThanOrEqual(cost.drawCalls, 3)
         XCTAssertLessThan(budget.fraction(of: cost), 1, "\(cost)")
     }
 

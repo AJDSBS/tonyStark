@@ -1,2 +1,2 @@
-// SwiftUI and Metal rendering of the hologram. macOS only. Owned by the HUD/plugins work.
+// SwiftUI and Metal rendering of the hologram, sound and screen-capture thumbnails. macOS only.
 public enum HologramUI {}

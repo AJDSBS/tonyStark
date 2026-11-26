@@ -146,6 +146,12 @@ public final class PluginRegistry: @unchecked Sendable {
         lock.lock(); rejected.append(PluginRejection(source: source, problems: problems)); lock.unlock()
     }
 
+    /// The installed commands of one plugin, in manifest order.
+    public func commands(ofPlugin id: String) -> [RegisteredCommand] {
+        lock.lock(); defer { lock.unlock() }
+        return order.compactMap { commands[$0] }.filter { $0.pluginID == id }
+    }
+
     public func command(_ id: String) -> RegisteredCommand? { lock.lock(); defer { lock.unlock() }; return commands[id] }
 
     /// The permissions `id` declares that the user has not allowed, sorted. Empty means it may run.
