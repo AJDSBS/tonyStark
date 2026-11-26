@@ -173,9 +173,19 @@ public enum DenialReason: Equatable, Sendable {
 public struct CommandAuthorizer: Sendable {
     public var presence: PresencePolicy
     public var guest: GuestPolicy
+    /// Replay detector and lip sync; a suspected replay is denied as `.notOwner`, whoever it sounds like.
+    public var liveness = LivenessPolicy()
 
     public init(presence: PresencePolicy = PresencePolicy(), guest: GuestPolicy = GuestPolicy()) {
         self.presence = presence; self.guest = guest
+    }
+
+    /// `authorize(tier:speaker:guestSession:presence:now:)` after the liveness check: audio that
+    /// looks replayed, or a face in view whose lips do not move with it, never runs a command.
+    public func authorize(tier: RiskTier, speaker: Speaker, guestSession: GuestSession?, presence decision: PresenceDecision,
+                          liveness: LivenessDecision, now: Double) -> Authorization {
+        if case .suspectedReplay = liveness { return .denied(.notOwner) }
+        return authorize(tier: tier, speaker: speaker, guestSession: guestSession, presence: decision, now: now)
     }
 
     public func authorize(tier: RiskTier, speaker: Speaker, guestSession: GuestSession?, presence decision: PresenceDecision,
@@ -194,6 +204,11 @@ public struct CommandAuthorizer: Sendable {
         }
         if case .owner = speaker { return .allowed(needsConfirmation: tier == .risky) }
         return .allowed(needsConfirmation: false)
+    }
+
+    public func authorizeMeta(speaker: Speaker, presence decision: PresenceDecision, liveness: LivenessDecision) -> Authorization {
+        if case .suspectedReplay = liveness { return .denied(.ownerOnly) }
+        return authorizeMeta(speaker: speaker, presence: decision)
     }
 
     /// Meta requests such as opening a guest session are the owner's alone, and also need presence.

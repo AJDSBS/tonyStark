@@ -1,8 +1,11 @@
 import Foundation
 
-/// The phrases the owner reads once. They cover English vowels, fricatives, nasals and stops,
-/// and three include the wake word so the voice print has heard it.
-/// Keep in step with ENROLLMENT in scripts/voice/generate-corpus.py; the bench checks.
+/// The phrases the owner reads once. The first ten cover English vowels, fricatives, nasals and
+/// stops, three with the wake word. The last six are short, like the commands themselves (the
+/// wake word alone, five brief requests, a reply), so the voice print has heard the owner speak
+/// the way they will speak to it; on the synthetic development seeds this cut ECAPA's owner rejections
+/// at a 1% impostor rate from 28% to 20%. None of them is a phrase from the bench's command list.
+/// Keep in step with ENROLLMENT + ENROLLMENT_SHORT in scripts/voice/generate-corpus.py; the bench checks.
 public enum EnrollmentPrompts {
     public static let standard = [
         "Jarvis, show me the weather for this weekend.",
@@ -16,6 +19,13 @@ public enum EnrollmentPrompts {
         "We watched yellow ships pull away from the harbor at noon.",
         "Judge Rachel put the beige treasure in a wooden box."
     ]
+
+    /// Stand-ins offered, in order, after a phrase has failed `EnrollmentQualityPolicy.maximumAttempts` times.
+    public static let alternates = [
+        "My favourite place to read is a quiet room with a big window.",
+        "Five or six big jet planes zoomed quickly by the tower.",
+        "Please remember to bring your umbrella and a warm jacket."
+    ]
 }
 
 public struct EnrollmentQualityPolicy: Equatable, Sendable {
@@ -28,6 +38,17 @@ public struct EnrollmentQualityPolicy: Equatable, Sendable {
     /// From the third phrase on, a phrase must agree with the ones before by at least this cosine;
     /// a lower score means someone else read it or the recording broke. Embedder-specific.
     public var minimumAgreement = 0.25
+    /// From the fourth phrase on, a phrase whose agreement with the others is this many standard
+    /// deviations below the agreements the accepted phrases had is read again: it is probably
+    /// another voice, a cough, or a much louder or quieter delivery than the rest.
+    public var maximumAgreementDrop = 4.0
+    /// Voiced time over the recording's length. Below it the recording is mostly silence or the
+    /// phrase was read far from the microphone.
+    public var minimumSpeechRatio = 0.25
+    /// Recordings the replay detector scores at or above this are refused (enrollment from a recording).
+    public var maximumReplayProbability = 0.93
+    /// After this many refused recordings of one phrase, it is swapped for a stand-in.
+    public var maximumAttempts = 3
 
     public init() {}
 }
@@ -41,6 +62,9 @@ public enum PhraseProblem: Equatable, Sendable {
     case clipped
     case differentVoice(agreement: Double)
     case noEmbedding
+    case mostlySilence(speechRatio: Double)
+    case soundsReplayed(probability: Double)
+    case unlikeTheOthers(agreement: Double)
 }
 
 public struct PhraseReview: Equatable, Sendable {
@@ -60,6 +84,9 @@ public struct PhraseReview: Equatable, Sendable {
         case .clipped: return "That was too loud and distorted. Move back a little from the microphone."
         case .differentVoice: return "That didn't sound like the earlier phrases. Make sure only you are reading."
         case .noEmbedding: return "I couldn't learn your voice from that. Please read it again."
+        case .mostlySilence: return "I mostly heard silence. Start reading as soon as the phrase appears, close to the microphone."
+        case .soundsReplayed: return "That sounded like a recording or a speaker. Read it yourself, directly to the Mac."
+        case .unlikeTheOthers: return "That sounded different from your other phrases. Read it in your usual voice, at the same distance."
         }
     }
 }
@@ -88,16 +115,27 @@ public protocol EnrollmentViewModel: AnyObject {
     func cancel()
 }
 
-/// Ten phrases, each checked for level, noise, clipping, length and voice consistency, then
-/// a calibrated template saved to the store. Audio is discarded as soon as its embedding is
+/// Ten phrases, each checked for level, noise, clipping, length, how much of it is speech,
+/// whether it sounds replayed (with a replay detector) and how well it agrees with the phrases
+/// before it, then a calibrated template saved to the store. Audio is discarded as soon as its embedding is
 /// taken, unless the user opted to keep enrollment clips (`keepAudio`), which stay in memory
 /// for this session only.
 public final class EnrollmentSession: EnrollmentViewModel {
-    public let prompts: [String]
+    /// The phrases in order; one is swapped for a stand-in after `EnrollmentQualityPolicy.maximumAttempts` refusals.
+    public private(set) var prompts: [String]
     public private(set) var state: EnrollmentState = .prompting(index: 0) { didSet { onChange?() } }
     public var onChange: (() -> Void)?
     public private(set) var template: SpeakerTemplate?
     public private(set) var keptAudio: [[Float]] = []
+    /// When true, a refused recording goes straight back to `.prompting` for the same phrase, with
+    /// `lastReview` holding why, instead of waiting in `.reviewing` for Read it again.
+    public var autoReprompt = false
+    /// The latest refused recording's review, kept until a recording of that phrase is accepted.
+    public private(set) var lastReview: PhraseReview?
+    /// Refused recordings per phrase index.
+    public private(set) var attempts: [Int: Int] = [:]
+    private let replayDetector: ReplayDetector?
+    private var agreements: [Double] = []
     private let embedder: SpeakerEmbedder
     private let cohort: [[Float]]
     private let store: SpeakerTemplateStore
@@ -107,12 +145,13 @@ public final class EnrollmentSession: EnrollmentViewModel {
     private var embeddings: [[Float]] = []
     private var candidate: [Float]?
     private var candidateAudio: [Float]?
+    private var candidateAgreement: Double?
 
     public init(embedder: SpeakerEmbedder, cohort: [[Float]], store: SpeakerTemplateStore,
                 prompts: [String] = EnrollmentPrompts.standard, quality: EnrollmentQualityPolicy = EnrollmentQualityPolicy(),
-                calibration: CalibrationPolicy = .standard, keepAudio: Bool = false) {
+                calibration: CalibrationPolicy = .standard, keepAudio: Bool = false, replayDetector: ReplayDetector? = nil) {
         self.embedder = embedder; self.cohort = cohort; self.store = store; self.prompts = prompts
-        self.quality = quality; self.calibration = calibration; self.keepAudio = keepAudio
+        self.quality = quality; self.calibration = calibration; self.keepAudio = keepAudio; self.replayDetector = replayDetector
     }
 
     public var phraseCount: Int { prompts.count }
@@ -134,31 +173,64 @@ public final class EnrollmentSession: EnrollmentViewModel {
         if q.clippedFraction > policy.maximumClipped { problems.append(.clipped) }
         if q.speechDB < policy.minimumSpeechDB, !problems.contains(.noSpeech) { problems.append(.tooQuiet) }
         if q.snrDB < policy.minimumSNR, !problems.contains(.noSpeech) { problems.append(.tooNoisy(snr: q.snrDB)) }
+        let ratio = q.voicedDuration / max(q.duration, 1e-9)
+        if !problems.contains(.noSpeech), ratio < policy.minimumSpeechRatio { problems.append(.mostlySilence(speechRatio: ratio)) }
         return PhraseReview(quality: q, problems: problems)
+    }
+
+    /// `review(_:sampleRate:policy:)` plus the replay detector, when one is given.
+    public static func review(_ samples: [Float], sampleRate: Double, policy: EnrollmentQualityPolicy, replayDetector: ReplayDetector?) -> PhraseReview {
+        var review = review(samples, sampleRate: sampleRate, policy: policy)
+        if review.accepted, let p = replayDetector?.replayProbability(samples, sampleRate: sampleRate), p >= policy.maximumReplayProbability {
+            review.problems.append(.soundsReplayed(probability: p))
+        }
+        return review
     }
 
     public func submit(recording: [Float], sampleRate: Double) {
         guard case .prompting(let index) = state else { return }
-        var review = Self.review(recording, sampleRate: sampleRate, policy: quality)
+        var review = Self.review(recording, sampleRate: sampleRate, policy: quality, replayDetector: replayDetector)
         candidate = nil; candidateAudio = nil
         if review.accepted {
             if let embedding = embedder.embed(recording, sampleRate: sampleRate) {
                 if embeddings.count >= 2 {
                     let agreement = Vector.dot(Vector.normalized(Vector.mean(embeddings)), embedding)
                     if agreement < quality.minimumAgreement { review.problems.append(.differentVoice(agreement: agreement)) }
+                    else if agreements.count >= 2 {
+                        let usual = Vector.meanAndDeviation(agreements)
+                        if agreement < usual.mean - quality.maximumAgreementDrop * max(usual.deviation, 0.02) {
+                            review.problems.append(.unlikeTheOthers(agreement: agreement))
+                        }
+                    }
+                    if review.accepted { candidateAgreement = agreement }
                 }
                 if review.accepted { candidate = embedding; candidateAudio = keepAudio ? recording : nil }
             } else {
                 review.problems.append(.noEmbedding)
             }
         }
-        state = .reviewing(index: index, review: review)
+        guard !review.accepted else { state = .reviewing(index: index, review: review); return }
+        lastReview = review
+        attempts[index, default: 0] += 1
+        if attempts[index, default: 0] >= quality.maximumAttempts, let stand = standIn(for: index) {
+            prompts[index] = stand
+            attempts[index] = 0
+        }
+        state = autoReprompt ? .prompting(index: index) : .reviewing(index: index, review: review)
+    }
+
+    /// A stand-in phrase this session has not used yet.
+    private func standIn(for index: Int) -> String? {
+        EnrollmentPrompts.alternates.first { !prompts.contains($0) }
     }
 
     public func acceptPhrase() {
         guard case .reviewing(let index, let review) = state else { return }
         guard review.accepted, let embedding = candidate else { state = .prompting(index: index); return }
         embeddings.append(embedding)
+        if let agreement = candidateAgreement { agreements.append(agreement) }
+        candidateAgreement = nil
+        lastReview = nil
         if let audio = candidateAudio { keptAudio.append(audio) }
         candidate = nil; candidateAudio = nil
         if index + 1 < prompts.count { state = .prompting(index: index + 1) } else { finish() }
@@ -177,7 +249,7 @@ public final class EnrollmentSession: EnrollmentViewModel {
             template = made
             state = .finished
         } catch CalibrationError.poorSeparation {
-            embeddings.removeAll()
+            embeddings.removeAll(); agreements.removeAll()
             state = .failed("Your recordings were too noisy to tell your voice apart reliably. Try again somewhere quieter.")
         } catch CalibrationError.tooFewEmbeddings {
             state = .failed("Read at least three phrases first.")
@@ -187,7 +259,7 @@ public final class EnrollmentSession: EnrollmentViewModel {
     }
 
     public func cancel() {
-        embeddings.removeAll(); keptAudio.removeAll(); candidate = nil; candidateAudio = nil
+        embeddings.removeAll(); keptAudio.removeAll(); agreements.removeAll(); candidate = nil; candidateAudio = nil
         state = .failed("Enrollment cancelled.")
     }
 }

@@ -35,8 +35,8 @@
       "max": 0.36
     },
     "replay_voice_accept_rate": {
-      "max": 0.65,
-      "note": "Voice alone; the face-presence check is what stops replays (negative_set_commands_executed)"
+      "max": 0.25,
+      "note": "Speaker check plus ReplayDetector, no face (Phase 7; was 0.65 on the speaker check alone)"
     },
     "speaker_eer": {
       "max": 0.055
@@ -67,6 +67,9 @@
     },
     "pipeline_impostor_executed_rate": {
       "max": 0.012
+    },
+    "pipeline_impostor_executed_with_retry_rate": {
+      "max": 0.025
     },
     "pipeline_hard_impostor_executed_rate": {
       "max": 0.28
@@ -99,6 +102,22 @@
     },
     "latency_stage_decision_p95_ms": {
       "max": 20
+    },
+    "pipeline_owner_liveness_reject_rate": {
+      "max": 0.03
+    },
+    "replay_detector_owner_reject_rate": {
+      "max": 0.03
+    },
+    "replay_face_in_view_executed_rate": {
+      "max": 0.12,
+      "note": "Replay played while the owner sits in view; lip sync is what stops it"
+    },
+    "lip_sync_owner_unsynced_rate": {
+      "max": 0.03
+    },
+    "adaptation_drift_max": {
+      "max": 0.05
     }
   }
 }
