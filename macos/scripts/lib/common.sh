@@ -87,7 +87,7 @@ normalize_requirement() { tr -d '"[:space:]' | tr 'A-F' 'a-f'; }
 
 # The designated requirement of a signed item, as codesign reports it.
 read_requirement() {
-  codesign -d -r- "$1" 2>&1 | sed -n 's/^designated => //p' | head -n 1
+  codesign -d -r- "$1" 2>&1 | sed -n 's/^[# ]*designated => //p' | head -n 1
 }
 
 # Only 1 to 4 dotted numbers are accepted, so a version can never carry anything surprising.

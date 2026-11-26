@@ -63,3 +63,10 @@ swift run --package-path macos tonystark-replay path/to/recording.tslm
 ## Roadmap
 
 Phase 0 (this structure) is the clean foundation. Next: faster, steadier aiming, owner-locked voice commands that map to the same command set as gestures, and per-user profiles with calibration that adapts to any screen size.
+
+## Shipping and privacy
+
+- [`docs/privacy.md`](docs/privacy.md): what the app processes, what can leave the Mac, how to delete everything.
+- [`docs/release.md`](docs/release.md): signing, notarization, automatic updates, the release steps and rollback.
+- [`docs/beta-checklist.md`](docs/beta-checklist.md): install, permissions and reporting for beta testers.
+- [`docs/live-test.md`](docs/live-test.md): the one hands-on Mac session, run by `macos/scripts/live-test.sh`.

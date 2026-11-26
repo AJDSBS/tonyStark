@@ -110,7 +110,7 @@ The bundled MediaPipe library and Sparkle are re-signed with the same Developer 
 2. Write `RELEASE_NOTES.md` at the repository root (Markdown: headings, bullets, paragraphs). It is embedded in the appcast and the GitHub release. Delete it after the release, or it is reused.
 3. Tag and push: `git tag v1.2.0 && git push origin v1.2.0`. A tag like `v1.2.0-beta.1` is a beta: the draft release is marked pre-release and the appcast item is on the beta channel.
 4. The `Release` workflow builds on macos-15, signs, notarizes, staples, builds the disk image, writes `SHA256SUMS.txt`, generates the appcast and creates a **draft** GitHub release with everything attached. The temporary keychain is deleted at the end, even on failure.
-5. Install the disk image on a clean Mac and run the live test sections 7 and 8. Check `shasum -a 256 -c SHA256SUMS.txt`.
+5. Install the disk image on a clean Mac and run the live test (`bash macos/scripts/live-test.sh --core`, sections `pre` and `update` at least). Check `shasum -a 256 -c SHA256SUMS.txt`.
 6. Publish the draft release. The disk image is now downloadable.
 7. Publish the feed, which is what actually offers the update to installed apps: `gh release upload appcast appcast.xml --clobber` using the `appcast.xml` from the release. Do it only after step 5 passes.
 

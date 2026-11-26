@@ -331,6 +331,41 @@ status_not 0
 has "$OUTPUT" "generate_appcast was not found"
 cleanup
 
+echo "live test script"
+sandbox
+printf 'p\nf\nthe ring jumped\np\n' > "$SANDBOX/answers"
+run bash "$SANDBOX/macos/scripts/live-test.sh" --dry-run --section point --report-dir "$SANDBOX/lt" < "$SANDBOX/answers"
+status_not 0
+has "$OUTPUT" "1 failed"
+has "$OUTPUT" "2 passed"
+report="$(cat "$SANDBOX"/lt/live-test-*.md)"
+has "$report" "**FAIL** point.still"
+has "$report" "the ring jumped"
+has "$report" "**PASS** point.arm"
+has "$report" "SKIP point.latency"
+run bash "$SANDBOX/macos/scripts/live-test.sh" --dry-run --core --report-dir "$SANDBOX/lt2" < /dev/null
+status_is 0
+has "$OUTPUT" "0 failed"
+printf 'p\ns\n' > "$SANDBOX/answers2"
+run bash "$SANDBOX/macos/scripts/live-test.sh" --dry-run --section voice --report-dir "$SANDBOX/lt3" < "$SANDBOX/answers2"
+status_is 0
+has "$OUTPUT" "0 passed, 0 failed"
+report3="$(cat "$SANDBOX"/lt3/live-test-*.md)"
+has "$report3" "SKIP voice.wired"
+has "$report3" "the rest of this section was skipped"
+lacks "$report3" "voice.mic"
+printf 'p\np\np\n' > "$SANDBOX/answers4"
+run bash "$SANDBOX/macos/scripts/live-test.sh" --dry-run --section spatial --report-dir "$SANDBOX/lt4" < "$SANDBOX/answers4"
+has "$(cat "$SANDBOX"/lt4/live-test-*.md)" "gate spatial.wired: continued"
+has "$(cat "$SANDBOX"/lt4/live-test-*.md)" "spatial.calibrate"
+run bash "$SANDBOX/macos/scripts/live-test.sh" --list
+status_is 0
+has "$OUTPUT" "voice"
+has "$OUTPUT" "for --core"
+run bash "$SANDBOX/macos/scripts/live-test.sh"
+status_not 0
+cleanup
+
 echo "python tools"
 run python3 -I -m unittest discover -s "$here" -p 'test_*.py'
 if [ "$STATUS" -eq 0 ]; then ok; else bad "python tool tests: $OUTPUT"; fi

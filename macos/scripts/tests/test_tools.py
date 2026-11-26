@@ -173,5 +173,42 @@ class PlistTool(unittest.TestCase):
         self.assertIn('BUNDLE_ID="tech.studyd.tonystark.gestures"', conf)
 
 
+class LiveTestSteps(unittest.TestCase):
+    def records(self):
+        lines = open(os.path.join(SCRIPTS, "live-test.steps"), encoding="utf-8").read().splitlines()
+        return [line.split("|") for line in lines if line.strip() and not line.startswith("#")]
+
+    def test_every_record_is_well_formed_and_ids_are_unique(self):
+        ids, section, tests = set(), None, {}
+        for fields in self.records():
+            kind = fields[0]
+            self.assertIn(kind, ["S", "T", "A", "G"], fields)
+            expected = {"S": 6, "T": 4, "A": 3, "G": 3}[kind]
+            self.assertEqual(len(fields), expected, fields)
+            self.assertNotIn(fields[1], ids, "duplicate id %s" % fields[1])
+            ids.add(fields[1])
+            if kind == "S":
+                section = fields[1]
+                self.assertIn(fields[3], ("core", "full"))
+                self.assertTrue(fields[2].isdigit())
+                tests[section] = 0
+            else:
+                self.assertIsNotNone(section, "a step before any section")
+                self.assertTrue(fields[1].startswith(section + "."), fields[1])
+                if kind == "T":
+                    tests[section] += 1
+                    self.assertNotIn("TODO", fields[2] + fields[3])
+                    self.assertTrue(fields[3].strip(), "step %s has no pass criterion" % fields[1])
+        self.assertTrue(all(count or name == "pre" for name, count in tests.items()))
+
+    def test_the_spec_features_are_all_covered(self):
+        text = " ".join(" ".join(f) for f in self.records()).lower()
+        for phrase in ("fist, palm, fist", "mission control", "clap twice", "two open palms", "grab", "scroll", "minimize", "esc",
+                       "jarvis", "keychain", "hugging face", "enroll", "impostor", "guest", "confirm gesture", "move this window there", "re-enrollment", "30 varied commands",
+                       "face", "external monitor", "tv or projector", "chair", "air-trackpad", "hud", "three monitors",
+                       "gatekeeper", "check for updates", "permission", "diagnostics", "nettop", "onboarding", "calibration", "accessibility"):
+            self.assertIn(phrase, text, phrase)
+
+
 if __name__ == "__main__":
     unittest.main()
