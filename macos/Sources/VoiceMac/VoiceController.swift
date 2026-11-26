@@ -85,7 +85,7 @@ public final class VoiceController {
         if !engine.isLoaded { engine.load(model: WhisperManifest.model, folder: VoiceModels.whisperModelFolder) }
         let pipeline = VoicePipeline(wake: KeywordSpotter(transcriber: WhisperTranscriber(engine: engine)),
                                      transcriber: WhisperTranscriber(engine: engine), embedder: embedder, template: template,
-                                     cohort: CoreMLSpeakerEmbedder.cohort, authorizer: authorizer, presence: presence,
+                                     cohort: ShippedCohort.embeddings, authorizer: authorizer, presence: presence,
                                      camera: { [weak self] in self?.camera() ?? .unavailable }, pointing: pointing,
                                      confirmation: confirmation, speech: speech, executor: executor)
         pipeline.onEvent = { [weak self] event, time in self?.onEvent?(event, time) }
@@ -120,7 +120,7 @@ public final class VoiceController {
     /// The enrollment flow for the setup screen. Saving the template restarts listening.
     public func makeEnrollment() throws -> EnrollmentViewModel {
         let saving = SavingStore(base: store) { [weak self] in self?.stop(); self?.start() }
-        return EnrollmentSession(embedder: try loadEmbedder(), cohort: CoreMLSpeakerEmbedder.cohort, store: saving)
+        return EnrollmentSession(embedder: try loadEmbedder(), cohort: ShippedCohort.embeddings, store: saving)
     }
 
     /// Removes the owner's template; voice stops until they enroll again.

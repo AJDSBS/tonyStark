@@ -13,6 +13,12 @@ final class WakeWordTests: XCTestCase {
         XCTAssertEqual(m.match(words("hey jarvis close the window")), 1)
         XCTAssertEqual(m.match(words("Jervis pause")), 0, "sounds the same; a recognizer cannot tell")
         XCTAssertEqual(m.match(words("jarvi open safari")), 0)
+        for heard in ["Darvis, mute", "Dervis pause", "Darvish, open notes", "dorvus scroll down"] {
+            XCTAssertEqual(m.match(words(heard)), 0, heard)
+        }
+        for miss in ["Davis, mute", "Doris said", "derives from it", "dervishes dance", "drives home"] {
+            XCTAssertNil(m.match(words(miss)), miss)
+        }
         for miss in ["Jarvik is a name", "Travis said", "service the car", "nervous", "jars of jam", "Davis won", "Marvin is here", "harvest moon"] {
             XCTAssertNil(m.match(words(miss)), miss)
         }

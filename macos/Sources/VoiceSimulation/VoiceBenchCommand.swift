@@ -9,6 +9,7 @@ import Voice
 ///     --thresholds FILE     gate (Benchmarks/thresholds-voice.json)
 ///     --name NAME           output file stem (default voice), written as NAME.json and NAME.md in --out
 ///     --asr-final-ms N      modelled delay of the final transcript after speech ends (default 180)
+///     --cohort seed         calibrate against each seed's cohort clips instead of the shipped cohort
 public enum VoiceBenchCommand {
     /// Runs the suite; returns false when a threshold is violated.
     public static func run(arguments: [String], output: URL, quiet: Bool) -> Bool {
@@ -25,6 +26,7 @@ public enum VoiceBenchCommand {
             FileHandle.standardError.write(Data("could not read voice inputs: \(error)\n".utf8))
             return false
         }
+        if option("--cohort") == "seed" { configuration.shippedCohort = false }
         if let ms = option("--asr-final-ms").flatMap(Double.init) { configuration.finalDelay = ms / 1000 }
         if let ms = option("--asr-partial-ms").flatMap(Double.init) { configuration.partialDelay = ms / 1000 }
         let card = VoiceBench.run(configuration) { line in if !quiet { print(line) } }

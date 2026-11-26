@@ -156,6 +156,22 @@ public struct CommandGrammar {
         return compiled.contains { matcher.extends($0.elements) }
     }
 
+    /// How much silence a transcript needs before it is acted on: none of its phrasings can
+    /// continue (`terminal`, "mute"), it is a command more words could still modify
+    /// (`extendable`, "scroll down" … "a bit"), or it is not a command yet (`incomplete`, "open").
+    public enum Completion: Equatable, Sendable {
+        case terminal
+        case extendable
+        case incomplete
+    }
+
+    public func completion(_ text: String) -> Completion {
+        switch route(text) {
+        case .command, .meta: return canExtend(text) ? .extendable : .terminal
+        case .ambiguous, .unrecognized: return .incomplete
+        }
+    }
+
     static let amountWords: Set<String> = ["bit", "little", "lot", "by", "minutes", "minute", "hours", "hour"]
 
     // MARK: Matching

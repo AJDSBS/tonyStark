@@ -20,6 +20,9 @@ public struct VoiceBenchConfiguration {
     public var partialDelay = 0.3
     public var finalDelay = 0.18
     public var calibration = CalibrationPolicy.standard
+    /// Calibrate against the cohort the app ships (development seeds) when the embeddings come from
+    /// its model; otherwise, or when false, against each seed's own cohort clips.
+    public var shippedCohort = true
     public var quick = false
 
     public init() {}
@@ -132,10 +135,12 @@ public enum VoiceBench {
 
         var owners: [Owner] = []
         var genuine: [Double] = [], impostor: [Double] = [], hard: [Double] = [], replay: [Double] = []
+        var impostorBySource: [String: [Double]] = [:]
         var frrBySeed: [Int: (Int, Int)] = [:], farBySeed: [Int: (Int, Int)] = [:]
         var calibrationFailures = 0
         for seed in corpus.manifest.seeds {
-            let cohort = corpus.clips(role: "cohort", seed: seed).compactMap(embedding)
+            let cohort = configuration.shippedCohort && modelID == ShippedCohort.model
+                ? ShippedCohort.embeddings : corpus.clips(role: "cohort", seed: seed).compactMap(embedding)
             let ownerIDs = Set(corpus.clips(role: "enroll", seed: seed).compactMap(\.owner)).sorted()
             let impostors = corpus.clips(role: "impostor", seed: seed)
             for id in ownerIDs {
@@ -169,6 +174,7 @@ public enum VoiceBench {
                     guard let e = embedding(clip) else { continue }
                     let s = verifier.score(e)
                     impostor.append(s - template.threshold)
+                    impostorBySource[String(clip.speaker.prefix { $0 != ":" }), default: []].append(s - template.threshold)
                     var tally = farBySeed[seed] ?? (0, 0)
                     tally.1 += 1
                     if s >= template.threshold { tally.0 += 1 }
@@ -184,11 +190,14 @@ public enum VoiceBench {
         }
         card.set("owner_frr", rate(genuine) { $0 < 0 })
         card.set("impostor_far", rate(impostor) { $0 >= 0 })
+        card.set("impostor_far_piper", impostorBySource["piper"].flatMap { rate($0) { $0 >= 0 } })
+        card.set("impostor_far_espeak", impostorBySource["espeak"].flatMap { rate($0) { $0 >= 0 } })
         card.set("hard_impostor_far", rate(hard) { $0 >= 0 })
         card.set("replay_voice_accept_rate", rate(replay) { $0 >= 0 })
         card.set("enrollment_failure_rate", owners.isEmpty ? nil : Double(calibrationFailures) / Double(owners.count))
         card.set("speaker_eer", equalErrorRate(genuine: genuine, impostor: impostor))
         card.counts["owner trials"] = genuine.count
+        card.counts["calibration cohort"] = owners.first?.cohort.count ?? 0
         card.counts["impostor trials"] = impostor.count
         card.counts["hard-impostor trials"] = hard.count
         card.counts["replay trials"] = replay.count

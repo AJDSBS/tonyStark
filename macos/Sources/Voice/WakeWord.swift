@@ -30,7 +30,9 @@ public protocol WakeWordDetector: AnyObject {
 /// ("hey", "ok"), as the first word of the utterance. Rejected: the wake word in the middle of
 /// a sentence ("…and Jarvis said…"), and near misses that differ by one letter but are real
 /// words ("Jarvik", "Travis", "service"). Spellings that sound the same, such as "Jervis",
-/// are accepted because a recognizer cannot tell them apart.
+/// are accepted because a recognizer cannot tell them apart, and so are the voiced-initial
+/// mishearings Whisper produces for it: d + vowel + "rv" + vowel + s/sh ("Darvis", "Dervis",
+/// "Darvish", "Dorvus"). Every such form is a name or rare word, and it still has to open the utterance.
 public struct KeywordMatcher: Equatable, Sendable {
     public var keyword = "jarvis"
     public var accepted: Set<String> = ["jarvis", "jervis", "jarvas", "jarvus", "jarviss", "jarves", "javis", "jarviz", "jarvi", "jarvisa"]
@@ -54,8 +56,19 @@ public struct KeywordMatcher: Equatable, Sendable {
 
     public func isKeyword(_ token: String) -> Bool {
         if accepted.contains(token) { return true }
-        if nearMisses.contains(token) || !token.hasPrefix("j") { return false }
+        if nearMisses.contains(token) { return false }
+        if Self.soundsLikeKeyword(token) { return true }
+        guard token.hasPrefix("j") else { return false }
         return token.count >= 5 && Words.editDistance(token, keyword) <= 1
+    }
+
+    static func soundsLikeKeyword(_ token: String) -> Bool {
+        let letters = Array(token)
+        let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
+        guard letters.count >= 6, letters.count <= 7, letters[0] == "d", vowels.contains(letters[1]), letters[2] == "r", letters[3] == "v",
+              vowels.contains(letters[4]) else { return false }
+        let tail = String(letters[5...])
+        return tail == "s" || tail == "sh" || tail == "ss"
     }
 }
 

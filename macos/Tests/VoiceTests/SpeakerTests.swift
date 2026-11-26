@@ -14,7 +14,11 @@ final class SpeakerTests: XCTestCase {
         XCTAssertLessThan(verifier.score(PitchEmbedder.bump(200)), template.threshold)
         XCTAssertEqual(template.calibration.enrollmentRejectRate, 0)
         XCTAssertGreaterThanOrEqual(template.threshold, template.calibration.cohortQuantileScore)
-        XCTAssertTrue(template.calibration.rule.contains("q0.995"))
+        XCTAssertTrue(template.calibration.rule.contains("mean + 2.9 sd"))
+        var quantile = CalibrationPolicy()
+        quantile.rule = .cohortQuantile(0.995)
+        let strict = try ThresholdCalibration.calibrate(modelID: "test", enrollment: enrollment, cohort: cohort, policy: quantile)
+        XCTAssertTrue(strict.calibration.rule.contains("q0.995"))
     }
 
     func testCalibrationRefusesWeakInputsInsteadOfLoweringTheBar() {

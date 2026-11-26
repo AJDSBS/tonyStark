@@ -153,12 +153,22 @@ public struct CalibrationReport: Codable, Equatable, Sendable {
     }
 }
 
+/// How the threshold is read off the cohort's scores against a new template.
+public enum ThresholdRule: Equatable, Sendable {
+    /// The `q` quantile of the cohort scores. With a cohort of a few hundred, a high quantile is
+    /// close to the single highest score, so it swings with one unlucky voice.
+    case cohortQuantile(Double)
+    /// The cohort mean plus `z` standard deviations: a Gaussian tail estimate that uses every
+    /// cohort score, so it is steadier per owner.
+    case gaussianTail(z: Double)
+}
+
 public struct CalibrationPolicy: Equatable, Sendable {
     public var scoring: ScoringMethod = .asNorm
-    /// The threshold sits at this quantile of the cohort's scores against the new template.
-    /// 0.995 aims at half of the 1% false-accept target, because the cohort only approximates real impostors.
-    public var cohortQuantile = 0.995
-    /// Added to the cohort quantile, in score units (cosine for .cosine, standard deviations for .asNorm).
+    /// z 2.9 was chosen on the development seeds (0, 4, 5) as the lowest that kept their pooled
+    /// impostor accept rate at or under 0.5%, half the 1% target, with the shipped cohort.
+    public var rule = ThresholdRule.gaussianTail(z: 2.9)
+    /// Added to the rule's threshold, in score units (cosine for .cosine, standard deviations for .asNorm).
     public var margin = 0.0
     /// Cohort voices whose scores define AS-norm statistics.
     public var topK = 40
@@ -181,7 +191,7 @@ public enum CalibrationError: Error, Equatable {
 /// Builds a template and its threshold from the enrollment embeddings and a cohort of other voices.
 ///
 /// The rule: score every cohort embedding against the new template (with the chosen method),
-/// set the threshold at `cohortQuantile` of those scores plus `margin`, then check the
+/// set the threshold from those scores by `CalibrationPolicy.rule` plus `margin`, then check the
 /// owner's own phrases with leave-one-out scoring. The threshold is never lowered to suit the
 /// owner; if too many of their phrases fall below it, enrollment fails with `poorSeparation`
 /// and asks for a quieter room, rather than accepting a weaker lock.
@@ -206,7 +216,17 @@ public enum ThresholdCalibration {
             held.cohortMean = s.mean; held.cohortDeviation = s.deviation
             return SpeakerVerifier(template: held, cohort: others, topK: policy.topK).score(cohort[i])
         }
-        let quantile = Vector.quantile(impostor, policy.cohortQuantile)
+        let quantile: Double
+        let ruleText: String
+        switch policy.rule {
+        case .cohortQuantile(let q):
+            quantile = Vector.quantile(impostor, q)
+            ruleText = "q\(q) of \(cohort.count) cohort scores"
+        case .gaussianTail(let z):
+            let stats = Vector.meanAndDeviation(impostor)
+            quantile = stats.mean + z * stats.deviation
+            ruleText = "mean + \(z) sd of \(cohort.count) cohort scores"
+        }
         template.threshold = quantile + policy.margin
         let genuine = enrollment.indices.map { i -> Double in
             var rest = enrollment
@@ -220,7 +240,7 @@ public enum ThresholdCalibration {
         let rejectRate = Double(genuine.filter { $0 < template.threshold }.count) / Double(genuine.count)
         template.calibration = CalibrationReport(
             genuineScores: genuine, cohortCount: cohort.count, cohortQuantileScore: quantile, cohortMaxScore: impostor.max() ?? 0,
-            rule: "threshold = q\(policy.cohortQuantile) of \(cohort.count) cohort scores (\(policy.scoring.rawValue)) + \(policy.margin)",
+            rule: "threshold = \(ruleText) (\(policy.scoring.rawValue)) + \(policy.margin)",
             enrollmentRejectRate: rejectRate)
         if enforceSeparation, rejectRate > policy.maximumEnrollmentRejectRate { throw CalibrationError.poorSeparation(enrollmentRejectRate: rejectRate) }
         return template

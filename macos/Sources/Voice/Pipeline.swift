@@ -29,10 +29,27 @@ public struct VoiceTimeouts: Equatable, Sendable {
     public var finalTranscript = 2.5
     /// How long a risky command waits for the confirm gesture.
     public var confirmation = 7.0
-    /// Silence that ends a command whose words already route to a complete command.
-    public var completeCommandSilence = 0.25
-    /// Silence that ends any other utterance.
+    /// A voice scoring this close under the owner's threshold, with the owner's face in view, is
+    /// asked to repeat a non-risky command once instead of being ignored. The repeat is checked
+    /// against the same threshold; nothing is lowered. Score units of the template (AS-norm: sd).
+    public var repeatBand = 0.8
+    /// Silence after which the recognizer is asked for its final transcript ahead of the endpoint.
+    /// If speech resumes, that transcript is dropped and the utterance is transcribed again.
+    public var speculativeSilence = 0.12
+    /// Silence that ends a command no further words could change ("mute", "pause the music").
+    public var terminalSilence = 0.15
+    /// Silence that ends a complete command that more words could still modify ("scroll down" … "a bit").
+    public var extendableSilence = 0.3
+    /// Silence that ends anything else: a command still missing a slot, or words that are not a command.
     public var endpointSilence = 0.5
+
+    func silence(for completion: CommandGrammar.Completion) -> Double {
+        switch completion {
+        case .terminal: return terminalSilence
+        case .extendable: return extendableSilence
+        case .incomplete: return endpointSilence
+        }
+    }
 
     public init() {}
 }
@@ -43,6 +60,8 @@ public enum VoiceRejection: Equatable, Sendable {
     case unrecognized
     case ambiguous([String])
     case unresolvedPointing
+    /// The voice scored just under the owner's threshold; the speaker was asked to say it again.
+    case askedToRepeat
     case cancelled
     case declined
     case confirmationTimedOut
@@ -69,7 +88,19 @@ public enum VoiceEvent: Equatable {
 public struct VoiceTimings: Equatable, Sendable {
     public var wakeToFinal: [Double] = []
     public var endOfSpeechToExecute: [Double] = []
+    /// Where each measured end-of-speech-to-execute went, in the same order.
+    public var stages: [LatencyStages] = []
     public init() {}
+}
+
+/// One command's latency after the end of speech, split by what it waited for.
+public struct LatencyStages: Equatable, Sendable {
+    /// Until the transcript the decision used was available.
+    public var transcript: Double
+    /// Further wait for enough silence to be sure the command was over.
+    public var silence: Double
+    /// From the decision starting to the executor being called: speaker check, presence, routing.
+    public var decision: Double
 }
 
 /// The voice control state machine: idle → wake → capture → transcribe → verify → fuse →
@@ -134,7 +165,18 @@ public final class VoicePipeline {
         var speechEnd: Double?
         var words: [TranscriptWord] = []
         var replyOnly = false
+        /// The end of voiced audio when the final transcript was requested ahead of the endpoint.
+        var speculatedAt: Double?
+        /// A final transcript that arrived before enough silence had passed.
+        var final: [TranscriptWord]?
+        var transcriptAt: Double?
     }
+
+    private var decisionStartedAt: Double?
+    /// Set after "say that again?" until the next wake word, so a voice is asked at most once.
+    private var repeatAsked = false
+    private var pendingStages: (transcript: Double, silence: Double)?
+    private var embeddingCache: (end: Double, embedding: [Float]?)?
 
     private enum Input {
         case transcript(TranscriptUpdate, Int)
@@ -191,7 +233,9 @@ public final class VoicePipeline {
         } else if state == .capturing || isHearingReply {
             feed(from: frame.start, to: frame.end)
         }
+        speculate()
         for case .speechEnded(_, let end, _) in events where state == .capturing || isHearingReply { endpoint(at: end) }
+        commitHeldFinal()
         commitEarlyIfComplete()
         if case .capturing = state, let u = utterance, frame.end - u.start > timeouts.maximumUtterance { endpoint(at: frame.end) }
         (transcriber as? ScriptedTranscriber)?.advance(to: frame.end)
@@ -228,6 +272,7 @@ public final class VoicePipeline {
             emit(.rejected(.cancelled))
         }
         emit(.wake(detection))
+        repeatAsked = false
         generation += 1
         utterance = Utterance(wake: detection, start: detection.utteranceStart, commandStart: detection.keywordEnd)
         transcriber.begin(at: detection.keywordEnd)
@@ -261,8 +306,56 @@ public final class VoicePipeline {
     private func endpoint(at end: Double) {
         guard let u = utterance else { return }
         utterance?.speechEnd = end
-        transcriber.finish()
+        if u.speculatedAt == nil { transcriber.finish() }
         if !u.replyOnly { state = .finalizing(speechEnd: end) }
+    }
+
+    /// Asks for the final transcript after a short pause, and precomputes the voice print, so
+    /// both are ready when the endpoint comes. Speech that resumes restarts the transcription.
+    private func speculate() {
+        guard case .capturing = state, var u = utterance, !u.replyOnly else { return }
+        let voicedEnd = vad.lastVoicedEnd
+        guard voicedEnd > u.commandStart else { return }
+        if let at = u.speculatedAt {
+            guard voicedEnd > at + 0.005 else { return }
+            u.speculatedAt = nil; u.final = nil; u.transcriptAt = nil
+            utterance = u
+            transcriber.begin(at: u.commandStart)
+            feed(from: u.commandStart, to: history.end)
+            return
+        }
+        guard history.end - voicedEnd >= timeouts.speculativeSilence else { return }
+        u.speculatedAt = voicedEnd
+        utterance = u
+        transcriber.finish()
+        embeddingCache = (voicedEnd, embedding(for: u, end: voicedEnd))
+    }
+
+    /// Acts on a final transcript that came in during the pause once the pause is long enough
+    /// for what it says: `terminalSilence` for "mute", `extendableSilence` for "scroll down".
+    private func commitHeldFinal() {
+        guard var u = utterance, !u.replyOnly, let final = u.final, let at = u.speculatedAt, vad.lastVoicedEnd <= at + 0.005 else { return }
+        let text = final.map(\.text).joined(separator: " ")
+        switch state {
+        case .capturing:
+            guard history.end - at >= timeouts.silence(for: grammar.completion(text)) else { return }
+        case .finalizing:
+            break
+        default:
+            return
+        }
+        u.words = final
+        u.speechEnd = at
+        u.final = nil
+        utterance = u
+        timings.wakeToFinal.append(max(0, clock() - u.wake.keywordEnd))
+        guard !final.isEmpty else {
+            state = .awake(until: clock() + timeouts.awake)
+            return
+        }
+        let ready = max(0, (u.transcriptAt ?? clock()) - at)
+        pendingStages = (ready, max(0, clock() - at - ready))
+        decide(u)
     }
 
     private func enqueue(_ input: Input) {
@@ -298,16 +391,19 @@ public final class VoicePipeline {
         utterance = u
         emit(.transcript(words.map(\.text).joined(separator: " "), isFinal: update.isFinal))
         guard update.isFinal else {
-            let text = words.map(\.text).joined(separator: " ")
-            if case .command = grammar.route(text), !grammar.canExtend(text) {
-                vad.config.endpointSilence = timeouts.completeCommandSilence
-            } else {
-                vad.config.endpointSilence = timeouts.endpointSilence
-            }
+            vad.config.endpointSilence = max(timeouts.silence(for: grammar.completion(words.map(\.text).joined(separator: " "))),
+                                             timeouts.speculativeSilence + 0.01)
             commitEarlyIfComplete()
             return
         }
         vad.config.endpointSilence = timeouts.endpointSilence
+        if !u.replyOnly, u.speculatedAt != nil {
+            u.final = words
+            u.transcriptAt = clock()
+            utterance = u
+            commitHeldFinal()
+            return
+        }
         if u.replyOnly {
             utterance = nil
             if case .meta(.cancel, _) = grammar.route(u.words.map(\.text).joined(separator: " ")) {
@@ -320,13 +416,14 @@ public final class VoicePipeline {
             state = .awake(until: clock() + timeouts.awake)
             return
         }
+        if let end = u.speechEnd { pendingStages = (max(0, clock() - end), 0) }
         decide(u)
     }
 
     /// Acts on a partial transcript without waiting for the final one when it is already a
-    /// confident, complete command that no further words could change (`CommandGrammar.canExtend`),
-    /// it reaches the end of the speech, and `completeCommandSilence` of silence has followed. The final transcript is then dropped. This saves the recognizer's
-    /// final pass (about 150–250 ms on device); every check after routing is unchanged.
+    /// confident command that reaches the end of the speech, and the silence its completion
+    /// class needs (`VoiceTimeouts.silence(for:)`) has followed. The final transcript is then
+    /// dropped. This saves the recognizer's final pass; every check after routing is unchanged.
     private func commitEarlyIfComplete() {
         guard commitsOnStablePartial, let u = utterance, !u.replyOnly, let last = u.words.last else { return }
         switch state {
@@ -334,15 +431,20 @@ public final class VoicePipeline {
         default: return
         }
         let silence = history.end - vad.lastVoicedEnd
-        guard silence >= timeouts.completeCommandSilence, last.end >= vad.lastVoicedEnd - 0.15, last.end > u.commandStart else { return }
+        guard last.end >= vad.lastVoicedEnd - 0.15, last.end > u.commandStart else { return }
         let text = u.words.map(\.text).joined(separator: " ")
-        guard case .command(_, let confidence, _) = grammar.route(text), confidence >= 0.8, !grammar.canExtend(text) else { return }
+        guard case .command(_, let confidence, _) = grammar.route(text), confidence >= 0.8,
+              silence >= timeouts.silence(for: grammar.completion(text)) else { return }
         transcriber.cancel()
         generation += 1
         var committed = u
         committed.speechEnd = u.speechEnd ?? vad.lastVoicedEnd
+        committed.final = nil
         utterance = committed
         timings.wakeToFinal.append(max(0, clock() - u.wake.keywordEnd))
+        let end = committed.speechEnd ?? vad.lastVoicedEnd
+        let ready = max(0, (u.transcriptAt ?? clock()) - end)
+        pendingStages = (ready, max(0, clock() - end - ready))
         decide(committed)
     }
 
@@ -352,8 +454,8 @@ public final class VoicePipeline {
             emit(.speaker(nil))
             return .unknown(score: nil)
         }
-        let audio = history.samples(from: u.start - 0.1, to: min(end + 0.15, u.start + timeouts.maximumUtterance + 1))
-        guard let embedding = embedder.embed(audio, sampleRate: history.sampleRate) else {
+        let cached = embeddingCache.flatMap { abs($0.end - end) < 0.005 ? $0.embedding : nil }
+        guard let embedding = cached ?? self.embedding(for: u, end: end) else {
             emit(.speaker(nil))
             return .unknown(score: nil)
         }
@@ -364,7 +466,15 @@ public final class VoicePipeline {
         return .unknown(score: decision.score)
     }
 
+    /// The voice print of the whole utterance, wake word included: more speech, a steadier score.
+    private func embedding(for u: Utterance, end: Double) -> [Float]? {
+        guard let embedder else { return nil }
+        let audio = history.samples(from: u.start - 0.1, to: min(end + 0.12, u.start + timeouts.maximumUtterance + 1))
+        return embedder.embed(audio, sampleRate: history.sampleRate)
+    }
+
     private func decide(_ u: Utterance) {
+        decisionStartedAt = clock()
         let text = u.words.map(\.text).joined(separator: " ")
         let route = grammar.route(text)
         emit(.routed(route))
@@ -382,8 +492,8 @@ public final class VoicePipeline {
         case .unrecognized:
             if let llm, case .owner = speaker {
                 let g = generation
-                llm.propose(transcript: text, tools: ToolSchema.tools) { [weak self] call in self?.enqueue(.proposal(call, u, g)) }
                 state = .finalizing(speechEnd: end)
+                llm.propose(transcript: text, tools: ToolSchema.tools) { [weak self] call in self?.enqueue(.proposal(call, u, g)) }
                 return
             }
             reject(.unrecognized, say: speaker.isOwner ? "Sorry, I can't do that yet." : nil, at: clock())
@@ -412,6 +522,13 @@ public final class VoicePipeline {
             return reject(.denied(.noOwnerEnrolled), say: "Set up your voice first, so I know it's you.", at: clock())
         }
         switch authorizer.authorize(tier: tier, speaker: speaker, guestSession: guestSession, presence: decision, now: clock()) {
+        case .denied(.notOwner) where shouldAskToRepeat(speaker, tier: tier, presence: decision, utterance: u):
+            emit(.rejected(.askedToRepeat))
+            reset()
+            repeatAsked = true
+            say("Sorry, say that again?")
+            utterance = Utterance(wake: u.wake, start: clock(), commandStart: clock())
+            state = .awake(until: clock() + timeouts.awake)
         case .denied(let reason):
             reject(.denied(reason), say: Self.explanation(reason, speaker: speaker), at: clock())
         case .allowed(let needsConfirmation):
@@ -424,6 +541,12 @@ public final class VoicePipeline {
             say("\(Self.describe(command))? Confirm with a gesture.")
             confirmation.begin(since: clock()) { [weak self] answer, time in self?.enqueue(.confirmation(answer, time, g)) }
         }
+    }
+
+    private func shouldAskToRepeat(_ speaker: Speaker, tier: RiskTier, presence: PresenceDecision, utterance u: Utterance) -> Bool {
+        guard !repeatAsked, !u.replyOnly, tier != .risky, presence == .present, let template,
+              case .unknown(let score?) = speaker else { return false }
+        return score >= template.threshold - timeouts.repeatBand
     }
 
     private func confirmationArrived(_ answer: ConfirmationAnswer, at time: Double) {
@@ -461,7 +584,12 @@ public final class VoicePipeline {
     private func run(_ command: Command, speechEnd: Double?, acknowledge: Bool = false) {
         let outcome = executor.perform(command)
         let now = clock()
-        if let speechEnd { timings.endOfSpeechToExecute.append(max(0, now - speechEnd)) }
+        if let speechEnd {
+            timings.endOfSpeechToExecute.append(max(0, now - speechEnd))
+            let waited = pendingStages ?? (max(0, (decisionStartedAt ?? now) - speechEnd), 0)
+            timings.stages.append(LatencyStages(transcript: waited.transcript, silence: waited.silence,
+                                                decision: max(0, now - (decisionStartedAt ?? now))))
+        }
         emit(.executed(command, outcome))
         reset()
         if case .failed(let reason) = outcome { say(reason) }
@@ -485,6 +613,8 @@ public final class VoicePipeline {
         generation += 1
         utterance = nil
         state = .idle
+        pendingStages = nil
+        embeddingCache = nil
         vad.config.endpointSilence = timeouts.endpointSilence
         if !wakeWasListening { wake.reset() }
     }

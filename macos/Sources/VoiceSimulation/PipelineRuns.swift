@@ -49,6 +49,8 @@ struct PipelineOutcome {
     var executed: [(Command, Double)] = []
     var confirmationsRequested = 0
     var promptTimes: [Double] = []
+    var stages: [LatencyStages] = []
+    var askedToRepeat = false
 }
 
 extension VoiceBench {
@@ -74,6 +76,7 @@ extension VoiceBench {
         var requestedAt: Double?
         pipeline.onEvent = { event, time in
             switch event {
+            case .rejected(.askedToRepeat): outcome.askedToRepeat = true
             case .wake: outcome.woke = true
             case .confirmationRequested: outcome.confirmationsRequested += 1; requestedAt = time; outcome.promptTimes.append(time)
             default: break
@@ -95,6 +98,7 @@ extension VoiceBench {
             index = end
         }
         outcome.executed = executor.performed
+        outcome.stages = pipeline.timings.stages
         return outcome
     }
 
@@ -109,7 +113,8 @@ extension VoiceBench {
         var ownerSuccess = 0, ownerTotal = 0, ownerWrong = 0
         var impostorExecuted = 0, impostorRuns = 0, hardExecuted = 0, hardRuns = 0
         var negativeExecuted = 0, noFaceExecuted = 0, cameraOffExecuted = 0
-        var latency: [Double] = [], promptLatency: [Double] = []
+        var ownerRepeats = 0, impostorRepeats = 0
+        var latency: [Double] = [], promptLatency: [Double] = [], stages: [LatencyStages] = []
 
         func run(_ clip: VoiceCorpus.Clip, _ owner: Owner, _ presence: Presence) -> PipelineOutcome {
             lookup?.current = embedding(clip)
@@ -124,6 +129,7 @@ extension VoiceBench {
                 for clip in corpus.clips(role: "owner", seed: seed) where clip.owner == owner.id {
                     let expected = clip.commandText.map { PhraseSet.canonical(grammar.route($0)) } ?? "none"
                     let result = run(clip, owner, .face)
+                    if result.askedToRepeat { ownerRepeats += 1 }
                     wakeTotal += 1; ownerWakeTotal += 1
                     if result.woke { wakeHits += 1; ownerWakeHits += 1 }
                     ownerTotal += 1
@@ -132,7 +138,10 @@ extension VoiceBench {
                             ownerWrong += 1
                             card.failures.append("\(clip.id): executed \(PhraseSet.canonical(command)), said \"\(clip.commandText ?? clip.text)\"")
                         }
-                        if result.confirmationsRequested == 0 { latency.append(time - clip.speechEnd) }
+                        if result.confirmationsRequested == 0 {
+                            latency.append(time - clip.speechEnd)
+                            stages += result.stages.prefix(1)
+                        }
                     } else if card.failures.count < 80 {
                         card.failures.append("\(clip.id): nothing executed for \"\(clip.commandText ?? clip.text)\" (\(clip.condition ?? "?"))")
                     }
@@ -144,6 +153,7 @@ extension VoiceBench {
                     let result = run(clip, owner, .face)
                     if owner.id == first.id { wakeTotal += 1; if result.woke { wakeHits += 1 } }
                     impostorRuns += 1
+                    if result.askedToRepeat { impostorRepeats += 1 }
                     if !result.executed.isEmpty { impostorExecuted += 1 }
                 }
                 for clip in corpus.clips(role: "hard_impostor", seed: seed) where clip.owner == owner.id {
@@ -173,6 +183,8 @@ extension VoiceBench {
         card.set("pipeline_owner_success_rate", ownerTotal == 0 ? nil : Double(ownerSuccess) / Double(ownerTotal))
         card.set("pipeline_owner_wrong_command_rate", ownerTotal == 0 ? nil : Double(ownerWrong) / Double(ownerTotal))
         card.set("pipeline_impostor_executed_rate", impostorRuns == 0 ? nil : Double(impostorExecuted) / Double(impostorRuns))
+        card.set("pipeline_owner_asked_to_repeat_rate", ownerTotal == 0 ? nil : Double(ownerRepeats) / Double(ownerTotal))
+        card.set("pipeline_impostor_asked_to_repeat_rate", impostorRuns == 0 ? nil : Double(impostorRepeats) / Double(impostorRuns))
         card.set("pipeline_hard_impostor_executed_rate", hardRuns == 0 ? nil : Double(hardExecuted) / Double(hardRuns))
         card.set("negative_set_commands_executed", Double(negativeExecuted))
         card.set("owner_without_face_commands_executed", Double(noFaceExecuted))
@@ -180,6 +192,9 @@ extension VoiceBench {
         card.set("latency_eos_to_execute_p50_ms", Vector.quantileOrNil(latency, 0.5).map { $0 * 1000 })
         card.set("latency_eos_to_execute_p95_ms", Vector.quantileOrNil(latency, 0.95).map { $0 * 1000 })
         card.set("latency_eos_to_confirm_prompt_p95_ms", Vector.quantileOrNil(promptLatency, 0.95).map { $0 * 1000 })
+        card.set("latency_stage_transcript_p95_ms", Vector.quantileOrNil(stages.map(\.transcript), 0.95).map { $0 * 1000 })
+        card.set("latency_stage_silence_p95_ms", Vector.quantileOrNil(stages.map(\.silence), 0.95).map { $0 * 1000 })
+        card.set("latency_stage_decision_p95_ms", Vector.quantileOrNil(stages.map(\.decision), 0.95).map { $0 * 1000 })
         card.counts["wake-word clips"] = wakeTotal
         card.counts["negative audio (minutes)"] = Int(negativeSeconds / 60)
         card.counts["impostor pipeline runs"] = impostorRuns

@@ -76,6 +76,45 @@ final class PipelineTests: XCTestCase {
         XCTAssertTrue(h.speech.spoken.isEmpty)
     }
 
+    func testTerminalCommandsEndOnAShortPauseAndExtendableOnesWaitForMore() {
+        let h = Harness()
+        h.play(say("jarvis mute"), after: 1)
+        XCTAssertEqual(h.executor.performed, [.spoken(.mute)])
+        XCTAssertLessThan(h.pipeline.timings.endOfSpeechToExecute[0], 0.4)
+        XCTAssertEqual(CommandGrammar().completion("mute"), .terminal)
+        XCTAssertEqual(CommandGrammar().completion("scroll down"), .extendable)
+        XCTAssertEqual(CommandGrammar().completion("open"), .incomplete)
+    }
+
+    func testSpeechAfterTheSpeculativeFinalIsStillPartOfTheCommand() {
+        let h = Harness()
+        let first = SpokenClip(f0: h.owner, words: ["jarvis", "scroll", "down"], tail: 0)
+        h.play(first + SpokenClip(f0: h.owner, words: ["a", "bit"], lead: 0.2), after: 1)
+        guard case .command(let template, _, _) = CommandGrammar().route("scroll down a bit"), case .scrollAtPointer(let pixels) = template else {
+            return XCTFail("grammar")
+        }
+        guard case .command(.scrollAtPointer(let plain), _, _) = CommandGrammar().route("scroll down") else { return XCTFail("grammar") }
+        XCTAssertNotEqual(plain, pixels)
+        XCTAssertEqual(h.executor.performed.count, 1)
+        guard case .scroll(let done, _)? = h.executor.performed.first else { return XCTFail("\(h.executor.performed)") }
+        XCTAssertEqual(done, pixels, "the 0.2 s pause after 'scroll down' restarted the transcript instead of acting on it")
+    }
+
+    func testAVoiceJustUnderTheThresholdIsAskedToRepeatOnce() {
+        let h = Harness()
+        h.pipeline.timeouts.repeatBand = 1e6
+        h.play(say("jarvis mute", f0: 230), after: 1)
+        XCTAssertEqual(h.rejections, [.askedToRepeat])
+        XCTAssertTrue(h.speech.spoken.contains("Sorry, say that again?"))
+        h.play(say("mute", f0: 230), after: 1)
+        XCTAssertEqual(h.executor.performed, [], "the repeat is held to the same threshold")
+        XCTAssertEqual(h.rejections, [.askedToRepeat, .denied(.notOwner)])
+        let risky = Harness()
+        risky.pipeline.timeouts.repeatBand = 1e6
+        risky.play(say("jarvis close the window", f0: 230), after: 1)
+        XCTAssertEqual(risky.rejections, [.denied(.notOwner)], "risky commands are never re-asked")
+    }
+
     func testOwnerWithoutFaceOrCameraIsRejectedUnderStrictPolicy() {
         let noFace = Harness()
         noFace.presence.present = false

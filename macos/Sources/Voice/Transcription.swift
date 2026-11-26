@@ -85,13 +85,15 @@ public final class ScriptedTranscriber: SpeechTranscriber {
     /// Releases a final whose delay has passed.
     public func advance(to time: Double) {
         guard let due = finalDue, time >= due else { return }
-        let words = visible(until: heardUntil)
+        let words = visible(until: heardUntil, includingWordInProgress: true)
         utteranceStart = nil; finalDue = nil
         onUpdate?(TranscriptUpdate(words: words, isFinal: true, time: due))
     }
 
-    private func visible(until time: Double) -> [TranscriptWord] {
+    /// Partials hold finished words. A final also holds a word that had begun when the audio
+    /// stopped, as a recognizer transcribes what it heard of it.
+    private func visible(until time: Double, includingWordInProgress: Bool = false) -> [TranscriptWord] {
         guard let start = utteranceStart else { return [] }
-        return script.filter { ($0.start + $0.end) / 2 >= start && $0.end <= time + 0.02 }
+        return script.filter { ($0.start + $0.end) / 2 >= start && ($0.end <= time + 0.02 || (includingWordInProgress && $0.start <= time - 0.05)) }
     }
 }

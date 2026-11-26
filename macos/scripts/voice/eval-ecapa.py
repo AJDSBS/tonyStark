@@ -69,6 +69,38 @@ def load_model(cache):
     return embed
 
 
+AUGMENTATIONS = ["noise 20 dB", "noise 10 dB", "reverb 0.4 s", "quiet -15 dB + noise 25 dB", "reverb 0.25 s + noise 15 dB"]
+
+
+def pink(n, rng):
+    spectrum = np.fft.rfft(rng.standard_normal(n))
+    spectrum /= np.sqrt(np.maximum(np.arange(len(spectrum)), 1))
+    noise = np.fft.irfft(spectrum, n)
+    return noise / (np.std(noise) + 1e-12)
+
+
+def with_noise(x, snr, rng):
+    return x + pink(len(x), rng) * np.sqrt(np.mean(x ** 2) / 10 ** (snr / 10))
+
+
+def with_reverb(x, rt60, rate, rng):
+    t = np.arange(int(rt60 * rate)) / rate
+    response = rng.standard_normal(len(t)) * np.exp(-6.9 * t / rt60)
+    response[0] = 1.0
+    wet = np.convolve(x, response)[: len(x)]
+    return wet * np.sqrt(np.mean(x ** 2) / (np.mean(wet ** 2) + 1e-12))
+
+
+def augment(x, rate, k, seed):
+    """Enrollment copies under the conditions commands are spoken in. Mirrors EnrollmentAugmentation in Swift."""
+    rng = np.random.default_rng(seed)
+    if k == 0: return with_noise(x, 20, rng)
+    if k == 1: return with_noise(x, 10, rng)
+    if k == 2: return with_reverb(x, 0.4, rate, rng)
+    if k == 3: return with_noise(x * 10 ** (-15 / 20), 25, rng)
+    return with_noise(with_reverb(x, 0.25, rate, rng), 15, rng)
+
+
 def read(path):
     with wave.open(str(path), "rb") as w:
         return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768.0, w.getframerate()
@@ -79,18 +111,27 @@ def main():
     parser.add_argument("--corpus", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--threads", type=int, default=os.cpu_count())
+    parser.add_argument("--augment", type=int, default=0, choices=range(len(AUGMENTATIONS) + 1),
+                        help="also embed this many augmented copies of each enrollment clip, keyed <id>~aug<k>")
+    parser.add_argument("--augment-roles", default="enroll", help="comma-separated roles whose clips get augmented copies")
+    parser.add_argument("--only-augmented", action="store_true", help="embed only clips of the augmented roles (and their copies)")
     parser.add_argument("--cache", type=Path, default=Path(os.environ.get("TONYSTARK_VOICE_CACHE", Path.home() / ".cache" / "tonystark-voice")) / "ecapa")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     embed = load_model(fetch(args.cache))
     manifest = json.loads((args.corpus / "manifest.json").read_text())
     out, seconds, started = {}, 0.0, time.time()
-    clips = [c for c in manifest["clips"] if c["role"] != "negative"]
-    for clip in clips:
+    roles = set(args.augment_roles.split(","))
+    clips = [c for c in manifest["clips"] if c["role"] != "negative" and (c["role"] in roles or not args.only_augmented)]
+    for index, clip in enumerate(clips):
         samples, rate = read(args.corpus / clip["file"])
         a = max(0, int((clip["speechStart"] - 0.2) * rate)); b = min(len(samples), int((clip["speechEnd"] + 0.2) * rate))
         out[clip["id"]] = [round(float(v), 6) for v in embed(samples[a:b])]
         seconds += (b - a) / rate
+        if clip["role"] in roles:
+            for k in range(args.augment):
+                copy = augment(samples[a:b].astype(np.float64), rate, k, seed=1000 * index + k).astype(np.float32)
+                out[f"{clip['id']}~aug{k}"] = [round(float(v), 6) for v in embed(copy)]
     elapsed = time.time() - started
     args.out.write_text(json.dumps({"model": MODEL, "dimension": 192, "device": f"cpu ({args.threads} threads, torch {torch.__version__})",
                                     "embeddings": out}))
