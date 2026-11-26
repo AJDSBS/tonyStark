@@ -16,7 +16,7 @@ public enum ShippedCohort {
     public static let campplusEmbeddings: [[Float]] = decode(CAMPlusCohort.float32Base64, dimension: CAMPlusCohort.dimension)
 
     /// ECAPA and CAM++ fused the way `ConcatenatedSpeakerEmbedder` fuses them, for templates made
-    /// with `[ECAPA, CAM++]`. The app ships this as its default speaker check.
+    /// with `[ECAPA, CAM++]`. Measured, not shipped: the app's speaker check is ECAPA alone.
     public static let fusedModel = model + "+" + campplusModel
     public static let fusedDimension = dimension + campplusDimension
     public static let fusedEmbeddings: [[Float]] = zip(embeddings, campplusEmbeddings).map { ConcatenatedSpeakerEmbedder.fuse([$0, $1]) }

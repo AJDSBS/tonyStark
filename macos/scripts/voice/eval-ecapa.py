@@ -14,9 +14,11 @@ Models, each pinned to a Hugging Face revision and verified by SHA-256:
   verification uses.
 - Wespeaker/wespeaker-voxceleb-campplus-LM (Apache-2.0; trained on VoxCeleb 2), run with
   onnxruntime on torchaudio's Kaldi filterbank with mean normalisation, as WeSpeaker does.
---model fused (the default, what the app ships) writes each clip's two L2-normalised
-embeddings concatenated and scaled by 1/sqrt(2), exactly as Voice's ConcatenatedSpeakerEmbedder
-does, so a cosine is the mean of the two models' cosines. --model ecapa writes ECAPA alone.
+--model ecapa (the default, what the app ships) writes ECAPA alone. --model fused writes each
+clip's two L2-normalised embeddings concatenated and scaled by 1/sqrt(2), exactly as Voice's
+ConcatenatedSpeakerEmbedder does, so a cosine is the mean of the two models' cosines. Fused
+scored better on the development seeds but failed CI's seed-1 FAR gate, so it is not shipped
+(Sources/Voice/README.md, Choosing the operating point).
 Each clip is cropped to its speech plus 0.2 s on each side, the span the app's voice activity
 detector hands over.
 Requirements: scripts/voice/requirements-offline.txt. Not shipped with the app.
@@ -159,7 +161,7 @@ def main():
                         help="also embed this many augmented copies of each enrollment clip, keyed <id>~aug<k>")
     parser.add_argument("--augment-roles", default="enroll", help="comma-separated roles whose clips get augmented copies")
     parser.add_argument("--only-augmented", action="store_true", help="embed only clips of the augmented roles (and their copies)")
-    parser.add_argument("--model", default="fused", choices=["fused", "ecapa"])
+    parser.add_argument("--model", default="ecapa", choices=["ecapa", "fused"])
     parser.add_argument("--cache", type=Path, default=Path(os.environ.get("TONYSTARK_VOICE_CACHE", Path.home() / ".cache" / "tonystark-voice")))
     args = parser.parse_args()
     torch.set_num_threads(args.threads)

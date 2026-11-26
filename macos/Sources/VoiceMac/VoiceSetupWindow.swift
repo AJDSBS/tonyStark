@@ -4,7 +4,7 @@ import AVFoundation
 import Voice
 
 /// The window behind "Set up voice…" and "Re-enroll owner voice…": models, then microphone
-/// access, then the sixteen enrollment phrases hosted from `EnrollmentViewModel`. Each step only
+/// access, then the ten enrollment phrases hosted from `EnrollmentViewModel`. Each step only
 /// starts when the owner presses its button; the only network use is the Whisper download they
 /// start here, and every file is checked against its pinned SHA-256.
 public final class VoiceSetupWindow: NSObject, NSWindowDelegate {
@@ -207,7 +207,7 @@ public final class VoiceSetupWindow: NSObject, NSWindowDelegate {
 
     private func startRecording() {
         speech.stop()
-        recorder = PhraseRecorder(minimumSpoken: EnrollmentPrompts.isShort(session?.currentPrompt ?? "") ? 0.3 : 1.0)
+        recorder = PhraseRecorder()
         do {
             try microphone.start()
             recording = true
@@ -277,20 +277,16 @@ public final class VoiceSetupWindow: NSObject, NSWindowDelegate {
     }
 }
 
-/// Collects one phrase and decides when it is over: after at least `minimumSpoken` seconds of speech
-/// (a second, or 0.3 s for the short phrases) followed by a second of quiet, or at 11.5 s. Speech is
-/// anything 10 dB over the quietest early level.
+/// Collects one phrase and decides when it is over: after at least a second of speech followed
+/// by a second of quiet, or at 11.5 s. Speech is anything 10 dB over the quietest early level.
 struct PhraseRecorder {
-    let minimumSpoken: Double
     private(set) var samples: [Float] = []
     private var floorDB = 0.0
     private var spoken = 0.0
     private var quietSince: Double?
 
-    init(minimumSpoken: Double = 1.0) { self.minimumSpoken = minimumSpoken }
-
     var duration: Double { Double(samples.count) / 16000 }
-    var isComplete: Bool { duration >= 11.5 || (spoken >= minimumSpoken && duration - (quietSince ?? duration) >= 1.0) }
+    var isComplete: Bool { duration >= 11.5 || (spoken >= 1.0 && duration - (quietSince ?? duration) >= 1.0) }
 
     /// Adds a frame and returns its level in dBFS.
     mutating func append(_ frame: [Float]) -> Double {

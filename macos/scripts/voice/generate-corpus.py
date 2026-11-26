@@ -58,16 +58,6 @@ ENROLLMENT = [
     "We watched yellow ships pull away from the harbor at noon.",
     "Judge Rachel put the beige treasure in a wooden box.",
 ]
-# Short phrases like the commands themselves, read after the ten above. They are rendered after
-# every other clip of a seed, so the clips the ten-phrase protocol made stay byte-identical.
-ENROLLMENT_SHORT = [
-    "Jarvis.",
-    "Jarvis, lock the screen.",
-    "Hey Jarvis, show me my downloads folder.",
-    "Jarvis, zoom in on that photo.",
-    "Okay, Jarvis, go back.",
-    "Yes, that's right.",
-]
 
 COMMANDS = [
     "close the window", "close this window", "close this tab", "open a new tab", "open safari",
@@ -493,12 +483,6 @@ def generate(out, seeds, voices, scale, dev):
             condition = ("tv" if stream % 2 else "conversation", float(rng.uniform(8, 15) if stream % 2 else rng.uniform(15, 25)),
                          "tv" if stream % 2 else "babble", float(rng.uniform(0.2, 0.5)))
             emit(f"{prefix}-stream{stream}", "negative", "mixed", None, segments, condition, rng, split, lead=(0.5, 1.0))
-        for o in range(count(3)):
-            owner, speaker = f"{prefix}o{o}", f"piper:{owners[o]}"
-            for i, prompt in enumerate(ENROLLMENT_SHORT, start=len(ENROLLMENT)):
-                rng = rng_for(prefix, owner, "enroll", i)
-                emit(f"{owner}-enroll-{i:02d}", "enroll", speaker, owner, [(prompt.rstrip("."), voices.say(speaker, prompt, rng), 0, speaker)],
-                     draw_condition(rng, mild=True), rng, split)
         print(f"seed {seed}: {len(clips)} clips so far", flush=True)
     return clips
 
@@ -520,7 +504,7 @@ def main():
     clips = generate(args.out, seeds, voices, args.scale, args.dev)
     manifest = {"version": 1, "sampleRate": SR, "generator": "scripts/voice/generate-corpus.py",
                 "piper": f"rhasspy/piper-voices@{PIPER_REVISION} en_US-libritts_r-medium", "seeds": seeds,
-                "enrollmentPrompts": ENROLLMENT + ENROLLMENT_SHORT, "clips": clips}
+                "enrollmentPrompts": ENROLLMENT, "clips": clips}
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=1))
     seconds = sum(c["duration"] for c in clips)
     print(f"Wrote {len(clips)} clips, {seconds / 60:.1f} minutes of audio, to {args.out}")

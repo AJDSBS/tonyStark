@@ -17,39 +17,19 @@ public enum EnrollmentPrompts {
         "A shy cowboy measured the huge orange pumpkin.",
         "Jarvis, turn the music down and pause the video.",
         "We watched yellow ships pull away from the harbor at noon.",
-        "Judge Rachel put the beige treasure in a wooden box.",
-        "Jarvis.",
-        "Jarvis, lock the screen.",
-        "Hey Jarvis, show me my downloads folder.",
-        "Jarvis, zoom in on that photo.",
-        "Okay, Jarvis, go back.",
-        "Yes, that's right."
+        "Judge Rachel put the beige treasure in a wooden box."
     ]
 
-    /// Stand-ins offered after a phrase has failed `EnrollmentQualityPolicy.maximumAttempts` times,
-    /// the first set for the ten read sentences and the second for the six short phrases.
+    /// Stand-ins offered, in order, after a phrase has failed `EnrollmentQualityPolicy.maximumAttempts` times.
     public static let alternates = [
         "My favourite place to read is a quiet room with a big window.",
         "Five or six big jet planes zoomed quickly by the tower.",
         "Please remember to bring your umbrella and a warm jacket."
     ]
-    public static let shortAlternates = [
-        "Jarvis, open my notes.",
-        "Hey Jarvis, what time is it?",
-        "No, thank you."
-    ]
-
-    /// The six short command-like phrases and their stand-ins, which are checked against
-    /// `EnrollmentQualityPolicy.minimumVoicedShort` and not for how much of the recording is speech.
-    public static func isShort(_ prompt: String) -> Bool {
-        standard.suffix(6).contains(prompt) || shortAlternates.contains(prompt)
-    }
 }
 
 public struct EnrollmentQualityPolicy: Equatable, Sendable {
     public var minimumVoiced = 1.0
-    /// `minimumVoiced` for the short phrases (`EnrollmentPrompts.isShort`): "Jarvis." alone is about half a second.
-    public var minimumVoicedShort = 0.3
     public var maximumDuration = 12.0
     public var minimumSNR = 15.0
     /// Quieter than this and the microphone is too far away or muted.
@@ -135,7 +115,7 @@ public protocol EnrollmentViewModel: AnyObject {
     func cancel()
 }
 
-/// Sixteen phrases, each checked for level, noise, clipping, length, how much of it is speech,
+/// Ten phrases, each checked for level, noise, clipping, length, how much of it is speech,
 /// whether it sounds replayed (with a replay detector) and how well it agrees with the phrases
 /// before it, then a calibrated template saved to the store. Audio is discarded as soon as its embedding is
 /// taken, unless the user opted to keep enrollment clips (`keepAudio`), which stay in memory
@@ -209,9 +189,7 @@ public final class EnrollmentSession: EnrollmentViewModel {
 
     public func submit(recording: [Float], sampleRate: Double) {
         guard case .prompting(let index) = state else { return }
-        var policy = quality
-        if EnrollmentPrompts.isShort(prompts[index]) { policy.minimumVoiced = quality.minimumVoicedShort; policy.minimumSpeechRatio = 0 }
-        var review = Self.review(recording, sampleRate: sampleRate, policy: policy, replayDetector: replayDetector)
+        var review = Self.review(recording, sampleRate: sampleRate, policy: quality, replayDetector: replayDetector)
         candidate = nil; candidateAudio = nil
         if review.accepted {
             if let embedding = embedder.embed(recording, sampleRate: sampleRate) {
@@ -241,10 +219,9 @@ public final class EnrollmentSession: EnrollmentViewModel {
         state = autoReprompt ? .prompting(index: index) : .reviewing(index: index, review: review)
     }
 
-    /// A stand-in of the same kind (read sentence or short phrase) that this session has not used yet.
+    /// A stand-in phrase this session has not used yet.
     private func standIn(for index: Int) -> String? {
-        let pool = EnrollmentPrompts.isShort(prompts[index]) ? EnrollmentPrompts.shortAlternates : EnrollmentPrompts.alternates
-        return pool.first { !prompts.contains($0) }
+        EnrollmentPrompts.alternates.first { !prompts.contains($0) }
     }
 
     public func acceptPhrase() {

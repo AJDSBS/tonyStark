@@ -262,19 +262,6 @@ final class EnrollmentHardeningTests: XCTestCase {
         XCTAssertTrue(review.advice.contains("silence"))
     }
 
-    func testShortPhrasesNeedOnlyAShortWord() {
-        let s = session(prompts: ["Jarvis."] + Array(EnrollmentPrompts.standard.prefix(3)))
-        XCTAssertTrue(EnrollmentPrompts.isShort("Jarvis."))
-        XCTAssertFalse(EnrollmentPrompts.isShort(EnrollmentPrompts.standard[0]))
-        s.submit(recording: phrase(voiced: 0.5, pad: 1.2), sampleRate: 16000)
-        guard case .reviewing(0, let review) = s.state else { return XCTFail("\(s.state)") }
-        XCTAssertTrue(review.accepted, "\(review.problems)")
-        let long = session()
-        long.submit(recording: phrase(voiced: 0.5, pad: 1.2), sampleRate: 16000)
-        guard case .reviewing(0, let refused) = long.state else { return XCTFail("\(long.state)") }
-        XCTAssertTrue(refused.problems.contains(.tooShort))
-    }
-
     func testAutoRepromptExplainsAndSwapsAPhraseThatKeepsFailing() {
         let s = session()
         s.autoReprompt = true
@@ -287,7 +274,7 @@ final class EnrollmentHardeningTests: XCTestCase {
             XCTAssertEqual(s.currentPrompt, first)
         }
         s.submit(recording: SyntheticSpeech.silence(2), sampleRate: 16000)
-        XCTAssertEqual(s.currentPrompt, EnrollmentPrompts.alternates[0], "a stand-in of the same kind after three refusals")
+        XCTAssertEqual(s.currentPrompt, EnrollmentPrompts.alternates[0], "a stand-in after three refusals")
         XCTAssertEqual(s.attempts[0], 0)
         s.submit(recording: phrase(), sampleRate: 16000)
         guard case .reviewing(0, let review) = s.state else { return XCTFail("\(s.state)") }
