@@ -38,10 +38,18 @@ public enum EnrollmentPrompts {
         "Hey Jarvis, what time is it?",
         "No, thank you."
     ]
+
+    /// The six short command-like phrases and their stand-ins, which are checked against
+    /// `EnrollmentQualityPolicy.minimumVoicedShort` and not for how much of the recording is speech.
+    public static func isShort(_ prompt: String) -> Bool {
+        standard.suffix(6).contains(prompt) || shortAlternates.contains(prompt)
+    }
 }
 
 public struct EnrollmentQualityPolicy: Equatable, Sendable {
     public var minimumVoiced = 1.0
+    /// `minimumVoiced` for the short phrases (`EnrollmentPrompts.isShort`): "Jarvis." alone is about half a second.
+    public var minimumVoicedShort = 0.3
     public var maximumDuration = 12.0
     public var minimumSNR = 15.0
     /// Quieter than this and the microphone is too far away or muted.
@@ -201,7 +209,9 @@ public final class EnrollmentSession: EnrollmentViewModel {
 
     public func submit(recording: [Float], sampleRate: Double) {
         guard case .prompting(let index) = state else { return }
-        var review = Self.review(recording, sampleRate: sampleRate, policy: quality, replayDetector: replayDetector)
+        var policy = quality
+        if EnrollmentPrompts.isShort(prompts[index]) { policy.minimumVoiced = quality.minimumVoicedShort; policy.minimumSpeechRatio = 0 }
+        var review = Self.review(recording, sampleRate: sampleRate, policy: policy, replayDetector: replayDetector)
         candidate = nil; candidateAudio = nil
         if review.accepted {
             if let embedding = embedder.embed(recording, sampleRate: sampleRate) {
@@ -233,7 +243,7 @@ public final class EnrollmentSession: EnrollmentViewModel {
 
     /// A stand-in of the same kind (read sentence or short phrase) that this session has not used yet.
     private func standIn(for index: Int) -> String? {
-        let pool = prompts[index].count < 45 ? EnrollmentPrompts.shortAlternates : EnrollmentPrompts.alternates
+        let pool = EnrollmentPrompts.isShort(prompts[index]) ? EnrollmentPrompts.shortAlternates : EnrollmentPrompts.alternates
         return pool.first { !prompts.contains($0) }
     }
 
