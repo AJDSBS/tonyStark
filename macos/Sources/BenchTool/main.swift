@@ -4,6 +4,7 @@ import Intent
 import Onboarding
 import Perception
 import Simulation
+import SpatialSimulation
 
 // Usage: tonystark-bench [--seeds N] [--mode NAME] [--out DIR] [--thresholds FILE] [--baseline FILE]
 //                        [--smoothing legacy|smooth] [--tune key=value,...] [--profiles ideal|noisy] [--scenario SUBSTRING] [--quiet]
@@ -15,6 +16,12 @@ var arguments = Array(CommandLine.arguments.dropFirst())
 func option(_ name: String) -> String? {
     guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
     return arguments[index + 1]
+}
+// --suite hand|spatial|all (default hand): spatial is the any-screen scorecard in Sources/SpatialSimulation.
+let suite = option("--suite") ?? "hand"
+if suite == "spatial" || suite == "all" {
+    let status = SpatialBench.main(arguments: arguments)
+    if suite == "spatial" || status != 0 { exit(status) }
 }
 let seeds = option("--seeds").flatMap(Int.init) ?? 3
 let outDirectory = URL(fileURLWithPath: option("--out") ?? "bench-results")
