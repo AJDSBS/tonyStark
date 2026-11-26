@@ -131,7 +131,7 @@ public enum PluginBench {
         let wedgedContained = first == .done && report?.failure == .timedOut && second == .ignored
         result.total += 1
         if wedgedContained { result.passed += 1 } else { result.failures.append("in-process wedge: \(first) \(String(describing: report?.failure)) \(second)") }
-        result.rows.append(["in-process hang", wedgedContained ? "contained" : "FAILED", String(describing: report?.failure), "–", "–", "–"])
+        result.rows.append(["in-process hang", wedgedContained ? "contained" : "FAILED", report?.failure.map { String(describing: $0) } ?? "no report", "–", "–", "–"])
         Thread.sleep(forTimeInterval: 1.4)
         return result
     }

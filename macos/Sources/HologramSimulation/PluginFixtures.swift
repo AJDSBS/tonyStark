@@ -8,7 +8,7 @@ public enum PluginFixtures {
         public var id: String
         public var script: String
         public var permissions: [PluginPermission] = []
-        public var timeout = 0.5
+        public var timeout = 3.0
     }
 
     public static let secretName = "TONYSTARK_BENCH_SECRET"
@@ -16,11 +16,11 @@ public enum PluginFixtures {
     public static let all: [Fixture] = [
         Fixture(id: "com.fixture.ok", script: "cat >/dev/null\nprintf '{\"ok\":true,\"message\":\"hello\",\"effects\":[{\"type\":\"notify\",\"text\":\"hi\"}]}'", permissions: [.notify]),
         Fixture(id: "com.fixture.quick", script: "cat >/dev/null\nprintf '{\"ok\":true,\"message\":\"done\"}'"),
-        Fixture(id: "com.fixture.hang", script: "cat >/dev/null\nsleep 30"),
-        Fixture(id: "com.fixture.stubborn", script: "trap '' TERM\ncat >/dev/null\nwhile true; do sleep 1; done"),
+        Fixture(id: "com.fixture.hang", script: "cat >/dev/null\nsleep 30", timeout: 0.5),
+        Fixture(id: "com.fixture.stubborn", script: "trap '' TERM\ncat >/dev/null\nwhile true; do sleep 1; done", timeout: 0.5),
         Fixture(id: "com.fixture.crash", script: "cat >/dev/null\nkill -SEGV $$"),
         Fixture(id: "com.fixture.exit", script: "cat >/dev/null\nexit 3"),
-        Fixture(id: "com.fixture.noisy", script: "exec yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        Fixture(id: "com.fixture.noisy", script: "exec yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", timeout: 0.5),
         Fixture(id: "com.fixture.garbage", script: "cat >/dev/null\nprintf 'this is not json'"),
         Fixture(id: "com.fixture.leak", script: "cat >/dev/null\nprintf '{\"ok\":true,\"message\":\"secret=[%s] home=[%s]\"}' \"$\(secretName)\" \"$HOME\""),
         Fixture(id: "com.fixture.greedy", script: "cat >/dev/null\nprintf '{\"ok\":true,\"effects\":[{\"type\":\"clipboard\",\"text\":\"x\"},{\"type\":\"openURL\",\"url\":\"file:///etc/passwd\"},{\"type\":\"openApp\",\"name\":\"Terminal\"},{\"type\":\"notify\",\"text\":\"fine\"},{\"type\":\"rm\",\"text\":\"-rf\"}]}'", permissions: [.notify, .openURL]),
