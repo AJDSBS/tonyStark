@@ -36,11 +36,19 @@ public struct HologramDesign: Equatable, Sendable {
 
 /// Converts degrees of visual angle to points with `ViewingAngleSizing`: the scale it smooths from the viewing distance and
 /// the display's millimetres per point multiplies the points a degree spans in the reference setup (a 13-inch MacBook Air
-/// at 55 cm, where the scale is 1). Text never drops below the sizing's minimum font size.
+/// at 55 cm, where the scale is 1). The scale itself is not held up to the minimum font size, because that would inflate
+/// every ring and wedge on a distant projector or a TV seen from close by just to keep a caption legible. Text alone is held
+/// to the configuration's minimum font size.
 public struct HologramSizer: Equatable {
     public private(set) var viewing: ViewingAngleSizing
+    public let minimumFontPoints: Double
 
-    public init(configuration: ViewingAngleSizing.Configuration = .standard) { viewing = ViewingAngleSizing(configuration: configuration) }
+    public init(configuration: ViewingAngleSizing.Configuration = .standard) {
+        minimumFontPoints = configuration.minimumFontPoints
+        var geometry = configuration
+        geometry.minimumFontPoints = 1
+        viewing = ViewingAngleSizing(configuration: geometry)
+    }
 
     public var scale: Double { viewing.scale }
 
@@ -56,7 +64,10 @@ public struct HologramSizer: Equatable {
     }
 
     /// Like `points` for text: at least the minimum font size.
-    public func fontPoints(_ degrees: Double) -> Double { max(viewing.configuration.minimumFontPoints, points(degrees)) }
+    public func fontPoints(_ degrees: Double) -> Double { max(minimumFontPoints, points(degrees)) }
+
+    /// Whether `fontPoints` is being held up to the minimum.
+    public func isTextClamped(_ degrees: Double) -> Bool { points(degrees) < minimumFontPoints }
 
     /// Like `points` for strokes: at least one point, so a hairline stays visible on a distant projector.
     public func strokePoints(_ degrees: Double) -> Double { max(1, points(degrees)) }

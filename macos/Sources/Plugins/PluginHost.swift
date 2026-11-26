@@ -32,15 +32,19 @@ public final class PluginHost: @unchecked Sendable {
 
     private let lock = NSLock()
     private var running = Set<String>()
+    private var wedged = Set<String>()
 
     public init(registry: PluginRegistry, effects: PluginEffectHandler? = nil) { self.registry = registry; self.effects = effects }
 
     /// Reserves the plugin's single running slot; false while it is still running.
-    func begin(_ pluginID: String) -> Bool { lock.lock(); defer { lock.unlock() }; return running.insert(pluginID).inserted }
+    func begin(_ pluginID: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !wedged.contains(pluginID) && running.insert(pluginID).inserted
+    }
 
     func end(_ pluginID: String) { lock.lock(); running.remove(pluginID); lock.unlock() }
 
-    public func isRunning(_ pluginID: String) -> Bool { lock.lock(); defer { lock.unlock() }; return running.contains(pluginID) }
+    public func isRunning(_ pluginID: String) -> Bool { lock.lock(); defer { lock.unlock() }; return running.contains(pluginID) || wedged.contains(pluginID) }
 
     /// Runs a command to completion on the calling thread. The caller holds the plugin's slot.
     public func execute(_ id: String, argument: String?) -> PluginReport {
@@ -56,7 +60,7 @@ public final class PluginHost: @unchecked Sendable {
 
         let result: Result<PluginResponse, PluginFailure>
         if let plugin = command.inProcess {
-            result = runInProcess(plugin, invocation)
+            result = runInProcess(plugin, invocation, pluginID: command.pluginID)
         } else if let launch = command.manifest.run, let directory = command.directory {
             result = PluginProcess.run(launch, in: directory, invocation: invocation)
         } else {
@@ -79,15 +83,23 @@ public final class PluginHost: @unchecked Sendable {
         }
     }
 
-    private func runInProcess(_ plugin: any StarkPlugin, _ invocation: PluginInvocation) -> Result<PluginResponse, PluginFailure> {
+    /// Runs the plugin on its own thread and waits up to `inProcessTimeout`. A plugin that does not return stays marked busy until
+    /// its thread does, so a wedged plugin holds one thread rather than one more per request.
+    private func runInProcess(_ plugin: any StarkPlugin, _ invocation: PluginInvocation, pluginID: String) -> Result<PluginResponse, PluginFailure> {
         let box = ResultBox()
         let done = DispatchSemaphore(value: 0)
-        let thread = Thread {
+        let thread = Thread { [self] in
             do { box.set(.success(try plugin.run(invocation))) } catch { box.set(.failure(.threw(String(describing: error).prefix(200).description))) }
+            lock.lock(); wedged.remove(pluginID); lock.unlock()
             done.signal()
         }
         thread.start()
-        guard done.wait(timeout: .now() + inProcessTimeout) == .success else { return .failure(.timedOut) }
+        guard done.wait(timeout: .now() + inProcessTimeout) == .success else {
+            lock.lock()
+            if box.value == nil { wedged.insert(pluginID) }
+            lock.unlock()
+            return .failure(.timedOut)
+        }
         return box.value ?? .failure(.threw("no result"))
     }
 

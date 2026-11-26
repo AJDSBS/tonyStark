@@ -10,6 +10,10 @@ public struct FrameCost: Equatable, Sendable {
     public var overdraw: Double
     /// Estimated GPU and compositing time in milliseconds on the budget's reference machine.
     public var estimatedMilliseconds: Double
+
+    public init(drawCalls: Int, instances: Int, vertices: Int, overdraw: Double, estimatedMilliseconds: Double) {
+        self.drawCalls = drawCalls; self.instances = instances; self.vertices = vertices; self.overdraw = overdraw; self.estimatedMilliseconds = estimatedMilliseconds
+    }
 }
 
 /// The budget a frame must stay inside. The constants model a base MacBook Air M1 (7-core GPU) and are assumptions, not

@@ -62,7 +62,7 @@ public enum PluginProcess {
         if finished.wait(timeout: .now() + launch.timeout) == .timedOut {
             timedOut = true
             process.terminate()
-            if finished.wait(timeout: .now() + 0.3) == .timedOut { kill(process.processIdentifier, SIGKILL); _ = finished.wait(timeout: .now() + 1) }
+            if finished.wait(timeout: .now() + 0.1) == .timedOut { kill(process.processIdentifier, SIGKILL); _ = finished.wait(timeout: .now() + 0.05) }
         }
         Thread.sleep(forTimeInterval: 0.005)
         output.fileHandleForReading.readabilityHandler = nil

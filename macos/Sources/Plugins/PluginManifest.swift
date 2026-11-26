@@ -101,6 +101,8 @@ public struct VoicePhrase: Equatable, Sendable {
     public var phrase: String
     public var commandID: String
 
+    public init(phrase: String, commandID: String) { self.phrase = phrase; self.commandID = commandID }
+
     public static func normalized(_ phrase: String) -> String {
         phrase.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
     }

@@ -64,6 +64,14 @@ public struct CueScheduler {
         return .play(SoundVoice(cue: cue, buffer: buffer, pan: request.pan, gain: ducked ? duckedGain : 1))
     }
 
+    /// Renders every cue the hologram uses ahead of time, so the first tick of a zoom costs a dictionary lookup, not a synthesis.
+    public mutating func warm() {
+        let cues: [SoundCue] = [.confirm, .radialOpen, .tick, .select, .thud, .sweep, .error, .whoosh(direction: -1), .whoosh(direction: 0), .whoosh(direction: 1),
+                                .spaceSwipe(direction: -1), .spaceSwipe(direction: 1)]
+            + (-12...12).map { SoundCue.zoomTick(semitone: $0) } + (-12...12).map { SoundCue.rotateTick(semitone: $0) }
+        for cue in cues where cache[cue] == nil { cache[cue] = synthesizer.render(cue) }
+    }
+
     public mutating func reset() { starts.removeAll(); lastStart.removeAll(); active.removeAll() }
 }
 

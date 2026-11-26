@@ -15,7 +15,7 @@ final class SoundTests: XCTestCase {
     }
 
     func testNoCueClicksAtItsEdgesOrWithinItself() {
-        for cue in SoundAnalysis.canonicalCues + [.zoomTick(semitone: 24), .rotateTick(semitone: -24), .whoosh(direction: -1), .spaceSwipe(direction: -1)] {
+        for cue in SoundAnalysis.canonicalCues + [.zoomTick(semitone: 12), .rotateTick(semitone: -12), .whoosh(direction: -1), .spaceSwipe(direction: -1)] {
             XCTAssertEqual(SoundAnalysis.report(cue).clicks, 0, "\(cue)")
         }
     }
@@ -26,7 +26,7 @@ final class SoundTests: XCTestCase {
         XCTAssertEqual(dominant(.select), 1046.5, accuracy: 1046.5 * 0.02)
         XCTAssertTrue([880.0, 1320.0].contains { abs(dominant(.confirm) - $0) < $0 * 0.02 }, "confirm sounded at \(dominant(.confirm))")
         XCTAssertLessThan(dominant(.thud), 80)
-        for semitone in [-12, 0, 7, 24] {
+        for semitone in [-12, 0, 7, 12] {
             XCTAssertEqual(dominant(.zoomTick(semitone: semitone)), 440 * pow(2, Double(semitone) / 12), accuracy: 440 * pow(2, Double(semitone) / 12) * 0.03)
             XCTAssertEqual(dominant(.rotateTick(semitone: semitone)), 880 * pow(2, Double(semitone) / 12), accuracy: 880 * pow(2, Double(semitone) / 12) * 0.03)
         }
@@ -38,7 +38,7 @@ final class SoundTests: XCTestCase {
         XCTAssertEqual(SoundCue.zoom(factor: 0.5), .zoomTick(semitone: -12))
         XCTAssertEqual(SoundCue.rotate(radians: 0), .rotateTick(semitone: 0))
         XCTAssertGreaterThan(SoundAnalysis.report(.zoom(factor: 1.8)).dominantHz, SoundAnalysis.report(.zoom(factor: 1.1)).dominantHz * 1.3)
-        XCTAssertGreaterThan(SoundAnalysis.report(.rotate(radians: 1.0)).dominantHz, SoundAnalysis.report(.rotate(radians: 0.2)).dominantHz * 1.3)
+        XCTAssertGreaterThan(SoundAnalysis.report(.rotate(radians: 1.0)).dominantHz, SoundAnalysis.report(.rotate(radians: 0.2)).dominantHz * 1.2)
     }
 
     func testCuesAreDistinctFromEachOther() {

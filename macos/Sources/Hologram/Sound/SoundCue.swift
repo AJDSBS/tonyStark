@@ -18,12 +18,12 @@ public enum SoundCue: Hashable, Sendable {
     case error
 
     public static func zoom(factor: Double) -> SoundCue {
-        .zoomTick(semitone: max(-12, min(24, Int((12 * log2(max(0.01, factor))).rounded()))))
+        .zoomTick(semitone: max(-12, min(12, Int((12 * log2(max(0.01, factor))).rounded()))))
     }
 
-    /// Six degrees of rotation per semitone.
+    /// Twelve degrees of rotation per semitone.
     public static func rotate(radians: Double) -> SoundCue {
-        .rotateTick(semitone: max(-24, min(24, Int((radians * 180 / .pi / 6).rounded()))))
+        .rotateTick(semitone: max(-12, min(12, Int((radians * 180 / .pi / 12).rounded()))))
     }
 
     /// The cue without its parameters, the unit the rate limit counts.
