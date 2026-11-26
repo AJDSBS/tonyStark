@@ -61,6 +61,37 @@ final class ReplayPresenter: IntentPresenter {
     func hideTarget() {}
 }
 
+/// The Gestures and Intent pipeline with a silent presenter and a recording executor,
+/// stepped by the caller. Replay and the simulation bench drive it; `wall` is the
+/// time the app would have seen the frame or timer tick, which can be later than the
+/// frame's capture time.
+public final class ReplayEngine {
+    public let session: ReplaySession
+    public let engine: IntentEngine
+    private let context: ReplayContext
+    private let presenter = ReplayPresenter()
+    private let recorder = CommandRecorder()
+
+    public init(session: ReplaySession) {
+        self.session = session
+        context = ReplayContext(session)
+        engine = IntentEngine(context: context, executor: recorder, presenter: presenter, layout: session.layout)
+    }
+
+    public var commands: [TimedCommand] { recorder.commands }
+    public var gestureLabels: [String] { presenter.gestureLabels }
+
+    public func process(_ frame: HandFrame, wall: Double) {
+        recorder.now = wall
+        engine.process(frame)
+    }
+
+    public func expire(wall: Double) {
+        recorder.now = wall
+        engine.expire(at: wall)
+    }
+}
+
 /// Feeds a recording through the same Gestures and Intent code the app runs, with no
 /// camera, window, or screen involved.
 public enum Replay {
@@ -76,30 +107,25 @@ public enum Replay {
             resolved = try ReplaySession(decoding: recording.context)
         }
         let session = resolved ?? .standard(cameraID: recording.frames.first?.source ?? "camera")
-        let context = ReplayContext(session)
-        let presenter = ReplayPresenter()
-        let recorder = CommandRecorder()
-        let engine = IntentEngine(context: context, executor: recorder, presenter: presenter, layout: session.layout)
+        let replay = ReplayEngine(session: session)
         var result = ReplayResult()
         guard let first = recording.frames.first, let last = recording.frames.last else { return result }
         var nextTick = first.time + tick
         func advance(to time: Double) {
             while nextTick < time {
-                recorder.now = nextTick
-                engine.expire(at: nextTick)
+                replay.expire(wall: nextTick)
                 nextTick += tick
             }
         }
         for frame in recording.frames {
             advance(to: frame.time)
-            recorder.now = frame.time
-            engine.process(frame)
+            replay.process(frame, wall: frame.time)
         }
         advance(to: last.time + tail)
         result.frames = recording.frames.count
         result.duration = last.time - first.time
-        result.commands = recorder.commands
-        result.gestureLabels = presenter.gestureLabels
+        result.commands = replay.commands
+        result.gestureLabels = replay.gestureLabels
         return result
     }
 }

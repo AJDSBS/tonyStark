@@ -43,14 +43,14 @@ public struct ReplaySession: Codable, Equatable {
         self.pinchSensitivity = pinchSensitivity; self.live = live
     }
 
-    /// One 1440 × 900 display and an aiming window covering the middle 80% of the
-    /// camera image, for recordings that carry no session of their own.
-    public static func standard(cameraID: String) -> ReplaySession {
+    /// One display (1440 × 900 unless sized otherwise) and an aiming window covering
+    /// the middle 80% of the camera image, for recordings that carry no session of their own.
+    public static func standard(cameraID: String, display: CGSize = CGSize(width: 1440, height: 900)) -> ReplaySession {
         let corners = [Point(0.1, 0.1), Point(0.9, 0.1), Point(0.9, 0.9), Point(0.1, 0.9)]
         let desktop = [Point(0.12, 0.12), Point(0.88, 0.12), Point(0.88, 0.88), Point(0.12, 0.88)]
         let mapping = Calibration(camera: corners, desktop: desktop)!
         return ReplaySession(
-            layout: StaticDisplayLayout(displays: [.init(id: 1, name: "Replay Display", frame: CGRect(x: 0, y: 0, width: 1440, height: 900))]),
+            layout: StaticDisplayLayout(displays: [.init(id: 1, name: "Replay Display", frame: CGRect(origin: .zero, size: display))]),
             routes: [Route(cameraID: cameraID, displayID: 1, mapping: mapping)],
             selectedCameraID: cameraID)
     }
