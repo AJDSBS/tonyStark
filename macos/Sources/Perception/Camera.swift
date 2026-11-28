@@ -38,7 +38,7 @@ public final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private var lastAccepted = 0.0
     private var lastPreview = 0.0
     private var lastLight: LightStats?
-    private var framesSinceLight = Int.max
+    private var framesSinceLight = 4  // the first frame is measured: 4 + 1 reaches the threshold of 5
     private var deviceID = ""
     private let settings = NSLock()
     private var quality = CaptureQuality(resolution: .vga, maxFPS: 30, level: 0)
