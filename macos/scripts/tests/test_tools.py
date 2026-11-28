@@ -1,9 +1,15 @@
 import base64
+import contextlib
+import io
+import json
 import os
+import signal
+import select
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -21,6 +27,7 @@ def load(name, filename):
 
 appcast = load("appcast_tool", "appcast-tool.py")
 plist = load("plist_tool", "plist-tool.py")
+session = load("live_test_session", "live-test-session.py")
 
 SIG = base64.b64encode(bytes(64)).decode()
 KEY = base64.b64encode(bytes(range(1, 33))).decode()
@@ -182,8 +189,8 @@ class LiveTestSteps(unittest.TestCase):
         ids, section, tests = set(), None, {}
         for fields in self.records():
             kind = fields[0]
-            self.assertIn(kind, ["S", "T", "A", "G"], fields)
-            expected = {"S": 6, "T": 4, "A": 3, "G": 3}[kind]
+            self.assertIn(kind, ["S", "T", "A", "G", "C"], fields)
+            expected = {"S": 6, "T": 4, "A": 3, "G": 3, "C": 3}[kind]
             self.assertEqual(len(fields), expected, fields)
             self.assertNotIn(fields[1], ids, "duplicate id %s" % fields[1])
             ids.add(fields[1])
@@ -208,6 +215,177 @@ class LiveTestSteps(unittest.TestCase):
                        "face", "external monitor", "tv or projector", "chair", "air-trackpad", "hud", "three monitors",
                        "gatekeeper", "check for updates", "permission", "diagnostics", "nettop", "onboarding", "calibration", "accessibility"):
             self.assertIn(phrase, text, phrase)
+
+
+    def test_sections_keep_their_order_for_resuming(self):
+        ids = [fields[1] for fields in self.records() if fields[0] == "S"]
+        self.assertEqual(ids[-1], "update", "update replaces the app, so it stays last")
+        self.assertEqual(ids[-2], "privacy", "privacy stays late, so its network check covers a long session")
+        self.assertEqual(ids[0], "pre")
+        self.assertLess(ids.index("onboard"), ids.index("point"), "the gesture sections follow the calibration")
+
+    def test_calibration_rechecks_come_before_the_steps_that_need_a_calibration(self):
+        section, first_step, rechecks = None, {}, {}
+        for fields in self.records():
+            if fields[0] == "S":
+                section = fields[1]
+            elif fields[0] == "C":
+                rechecks.setdefault(section, []).append(fields[1])
+                first_step.setdefault(fields[1], False)
+            elif fields[0] == "T":
+                for name in rechecks.get(section, []):
+                    first_step[name] = True
+        for needed in ("point", "actions", "twohand", "access", "face", "spatial", "voice"):
+            self.assertIn(needed, rechecks, "no calibration re-check in " + needed)
+        self.assertNotIn("onboard", rechecks, "setup is where the calibration is made")
+        for section_id in ("point", "actions", "twohand", "access", "face"):
+            self.assertEqual(rechecks[section_id], [section_id + ".recheck"])
+        order = [fields[1] for fields in self.records()]
+        self.assertLess(order.index("voice.recheck"), order.index("voice.risky"))
+        self.assertLess(order.index("spatial.wired"), order.index("spatial.recheck"), "ask the wiring gate first")
+        self.assertLess(order.index("spatial.recheck"), order.index("spatial.calibrate"))
+        self.assertLess(order.index("point.recheck"), order.index("point.arm"))
+
+
+def sample_session(**overrides):
+    data = {"format": 1, "id": "20261128-100000", "created": 100, "updated": 100, "dry": True, "app": "", "selection": {"core": False, "only": ""},
+            "sittings": [{"n": 1, "started": 100, "ended": None, "outcome": None, "resumed": False, "system": "macOS 14", "display": "", "app": {}}],
+            "sections": {}, "answers": [], "superseded": [], "calibration": [], "cal_ok_at": 100, "finished": None}
+    data.update(overrides)
+    return data
+
+
+class LiveTestSession(unittest.TestCase):
+    def test_a_save_replaces_the_file_whole_and_keeps_the_previous_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "session-a.json")
+            session.save(path, sample_session(updated=1), backup=False)
+            session.save(path, sample_session(updated=2))
+            self.assertEqual(sorted(os.listdir(tmp)), ["session-a.json", "session-a.json.bak"])
+            self.assertEqual(session.load(path)["updated"], 2)
+            with open(path + ".bak", encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle)["updated"], 1)
+
+    def test_a_damaged_file_is_recovered_from_the_backup_or_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "session-a.json")
+            session.save(path, sample_session(updated=1), backup=False)
+            session.save(path, sample_session(updated=2))
+            with open(path, "w") as handle:
+                handle.write('{"broken')
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(session.load(path)["updated"], 1)
+            self.assertIn("recovered from its backup", err.getvalue())
+            self.assertEqual(session.load(path)["updated"], 1, "the recovered copy was written back")
+            os.remove(path + ".bak")
+            with open(path, "w") as handle:
+                handle.write("")
+            with self.assertRaises(session.SessionError):
+                session.load(path)
+            with self.assertRaises(session.SessionError):
+                session.load(os.path.join(tmp, "missing.json"))
+
+    def test_a_file_of_the_wrong_shape_is_rejected(self):
+        for bad in ([], {}, {"format": 2}, sample_session(answers="x"), sample_session(answers=[{"step": 1}]),
+                    sample_session(sections={"a": {"state": "weird"}}), sample_session(sittings=[{"started": "now"}]), sample_session(id="")):
+            with self.assertRaises(session.SessionError, msg=bad):
+                session.validate(bad)
+        session.validate(sample_session())
+
+    def test_selection_matches_core_and_section_flags(self):
+        sections = [{"id": "a", "tier": "core"}, {"id": "b", "tier": "full"}, {"id": "c", "tier": "core"}]
+        ids = lambda selection: [s["id"] for s in session.wanted(sections, selection)]
+        self.assertEqual(ids({}), ["a", "b", "c"])
+        self.assertEqual(ids({"core": True}), ["a", "c"])
+        self.assertEqual(ids({"only": "b,c"}), ["b", "c"])
+        self.assertEqual(ids({"core": True, "only": "b,c"}), ["c"])
+
+    def test_a_changed_build_ignores_what_is_unknown_and_how_a_requirement_is_spaced(self):
+        same = ("1.0", "10", 'identifier "x" and certificate leaf = H"AB"')
+        self.assertFalse(session.identity_differs(same, same))
+        self.assertFalse(session.identity_differs(same, ("1.0", "10", 'identifier x and certificate leaf = H"ab"')))
+        self.assertFalse(session.identity_differs(same, ("", "", "")))
+        self.assertTrue(session.identity_differs(same, ("1.0", "11", same[2])))
+        self.assertTrue(session.identity_differs(same, ("1.1", "10", same[2])))
+        self.assertTrue(session.identity_differs(same, ("1.0", "10", 'identifier "y"')))
+
+    def test_latency_comes_only_from_windows_recorded_in_this_sessions_sections(self):
+        line = "%s 60.0 fps · motion→action p50/p95 %.1f/%.1f ms (n=%d) · inference 8.0/9.5 · queue 0.5/1.0 · gesture 0.1/0.2\n"
+        stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+        base = 1800000000
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "timing.log")
+            with open(log, "w", encoding="utf-8") as handle:
+                handle.write(line % (stamp(base - 86400), 500.0, 900.0, 9))
+                handle.write(line % (stamp(base + 10), 10.0, 20.0, 4))
+                handle.write(line % (stamp(base + 20), 14.0, 24.0, 0))
+                handle.write(line % (stamp(base + 5000), 800.0, 900.0, 4))
+                handle.write(line % (stamp(base + 7000), 30.0, 60.0, 6))
+                handle.write("not a timing line\n")
+            data = sample_session(sittings=[{}, {}], sections={
+                "a": {"state": "done", "started": base, "ended": base + 60},
+                "b": {"state": "done", "started": base + 6990, "ended": base + 7010},
+                "stale": {"state": "done", "started": base + 5000, "ended": base + 5010, "stale": {"build": "9"}},
+                "open": {"state": "open", "started": base + 8000}})
+            lines = session.latency_lines(log, data)
+            self.assertIn("2 five-second windows", lines[0])
+            self.assertIn("10 samples", lines[0])
+            self.assertIn("across 2 sittings", lines[0])
+            self.assertIn("median 20.0 ms, worst window 30.0 ms", lines[1])
+            self.assertIn("median 40.0 ms, worst window 60.0 ms", lines[2])
+            self.assertIn("No timing log", session.latency_lines(os.path.join(tmp, "none.log"), data)[0])
+            data["sections"] = {}
+            self.assertIn("no windows", session.latency_lines(log, data)[0])
+
+
+class LiveTestSignals(unittest.TestCase):
+    def start(self, tmp, *args):
+        script = os.path.join(SCRIPTS, "live-test.sh")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        return subprocess.Popen(["bash", script, "--dry-run", "--report-dir", tmp] + list(args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, env=env, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+
+    def interrupt_at_second_prompt(self, sig):
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self.start(tmp, "--section", "point,actions")
+            try:
+                process.stdin.write(b"p\n")
+                process.stdin.flush()
+                seen, deadline = b"", time.time() + 30
+                while b"[point.still]" not in seen and time.time() < deadline:
+                    if select.select([process.stdout], [], [], 1)[0]:
+                        seen += os.read(process.stdout.fileno(), 4096)
+                self.assertIn(b"[point.still]", seen)
+                time.sleep(0.5)
+                process.send_signal(sig)
+                rest, _ = process.communicate(timeout=30)
+            finally:
+                process.kill()
+                process.wait()
+            output = (seen + rest).decode("utf-8", "replace")
+            self.assertEqual(process.returncode, 0, output)
+            self.assertIn("Progress saved to", output)
+            self.assertIn("Resume with: bash", output)
+            self.assertIn("minutes are left (point, actions)", output)
+            self.assertEqual([name for name in os.listdir(tmp) if name.endswith(".md")], [])
+            files = [name for name in os.listdir(tmp) if name.startswith("session-") and name.endswith(".json")]
+            self.assertEqual(len(files), 1)
+            with open(os.path.join(tmp, files[0]), encoding="utf-8") as handle:
+                saved = json.load(handle)
+            self.assertEqual([answer["step"] for answer in saved["answers"]], ["point.arm"])
+            self.assertEqual(saved["sittings"][0]["outcome"], "paused")
+            resumed = subprocess.run(["bash", os.path.join(SCRIPTS, "live-test.sh"), "--dry-run", "--report-dir", tmp, "--resume"],
+                                     input=b"p\n" * 15, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+            text = resumed.stdout.decode("utf-8", "replace")
+            self.assertEqual(resumed.returncode, 0, text)
+            self.assertIn("15 passed, 0 failed, 0 skipped", text)
+            self.assertIn("interrupted after 1 answer", text)
+
+    def test_ctrl_c_saves_progress_and_exits_cleanly(self):
+        self.interrupt_at_second_prompt(signal.SIGINT)
+
+    def test_a_terminate_signal_does_the_same(self):
+        self.interrupt_at_second_prompt(signal.SIGTERM)
 
 
 if __name__ == "__main__":

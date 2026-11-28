@@ -3,6 +3,10 @@
 #   T|id|what to do|what you should see     a step you do by hand, with its pass criterion
 #   A|id|automatic check                    run by the script itself (verify-app, gatekeeper, models, voice-models, display-size, network)
 #   G|id|question                           a gate: answer p to continue the section, anything else skips the rest of it
+#   C|id|title                              a 30-second gesture calibration re-check, asked here when a while has passed since the last one
+#                                           (after a pause, or a long run). Put one before the first step that needs the calibration.
+# Order matters for resuming: a section is never resumed mid-way (it starts again from its first step, so counts such as "27 of 30" come
+# from one sitting), privacy stays late, and update stays last because it replaces the app.
 # Names are the ones in the source branches: PR #3 (Phase 2), PR #5 (Phase 4, any screen), PR #6 (Phase 3, voice).
 # "sim" numbers are what that phase's simulation measured, for comparison. They are not promises about real hardware.
 
@@ -26,6 +30,7 @@ T|onboard.fallback|Open the Setup menu and choose Four-target calibration (fallb
 T|onboard.poses|When the setup card asks for it, enroll point, fist and open palm.|Each pose is accepted in at most two attempts. Sim: 86 percent of gestures recognized after setup; for stiff fingers 47 percent with personal thresholds against 14 percent with the shipped ones.
 
 S|point|6|core|Pointing, cursor hold and smoothness|-
+C|point.recheck|Gesture calibration re-check
 T|point.arm|Hold an index-finger point at the screen.|The ring appears after about 0.75 s and follows your fingertip. A waving hand with a finger up must not arm it.
 T|point.still|Hold your hand as still as you can for 5 seconds on a small target.|The cursor is visibly steady, with no shimmer.
 T|point.smooth|Draw slow circles, then sweep quickly across the screen and stop.|Slow motion is smooth, fast motion has no stutter, and the cursor stops where you stop without overshooting by more than a finger-width.
@@ -37,6 +42,7 @@ T|point.escape|With live control on, press Esc.|Live control turns off at once.
 T|point.latency|Look at the timing overlay while aiming for 10 seconds.|motion-to-action p50 at most 40 ms and p95 at most 80 ms on this Mac. Sim, without camera exposure time: p50 24 ms and p95 46 ms (gate p50 under 40 ms). Write the numbers in the note.
 
 S|actions|8|core|Click, scroll, minimize, grab and drag|-
+C|actions.recheck|Gesture calibration re-check
 T|actions.click|Point at a Finder item, open your palm.|A single click lands on the item, not beside it.
 T|actions.fpf|Aim, then fist, palm, fist within half a second.|One left-click at the aimed spot.
 T|actions.scroll|Hold up index and middle finger and move your hand up and down on a long page.|The page scrolls with your hand, and stops when you lower your fingers.
@@ -45,6 +51,7 @@ T|actions.grab|Pinch thumb, index and middle fingertips over a window title bar,
 T|actions.negative|For 30 seconds each: type on the keyboard, reach for the mouse, wave at someone, scratch your face.|No click, scroll, grab or window action fires. Any command that fires is a FAIL. Sim: 0.75 stray commands per hour on a simulated desk.
 
 S|twohand|5|core|Two-hand gestures and Mission Control|-
+C|twohand.recheck|Gesture calibration re-check
 T|twohand.tab|In a browser with several tabs, show two open palms, then make two fists.|CLOSE BOTH HANDS appears, then the active tab closes.
 T|twohand.window|Repeat the gesture within 3 seconds.|The whole browser window closes. Doing it again after 3 seconds closes a tab, not the window.
 T|twohand.clap|Clap twice quickly in view of the camera.|CLAP ONCE MORE, then Mission Control opens.
@@ -54,6 +61,7 @@ T|twohand.fistholdpalm|Make a fist, then hold an open palm for about a second.|M
 T|twohand.pause|Press Esc.|Mission Control closes or live control pauses.
 
 S|access|6|full|Accessibility menu and lighting|Phase 2
+C|access.recheck|Gesture calibration re-check
 T|access.menu|Open the Accessibility menu in the menu bar.|It lists Steady the cursor (Off, Automatic (notice a tremor), Always, for a strong tremor), Gesture hold time (Quick 0.75x, Normal, Slower 1.5x, Much slower 2x), Click by holding still (dwell), One-handed commands only, Reduce motion (no look-ahead) and Keep the older shortcuts.
 T|access.steady|Set Steady the cursor to Always, for a strong tremor. Aim at a small target while holding your hand as steady as you can, then deliberately shake it a little.|The cursor is visibly steadier than with Off. Sim: tremor jitter 3.2 px with stabilization against 7.8 px without. It must not feel laggy on a purposeful sweep.
 T|access.hold|Set Gesture hold time to Much slower (2x) and make a palm click.|The gesture needs a longer hold, and a quick flick does not trigger it. Set it back to Normal afterwards.
@@ -64,6 +72,7 @@ T|access.persist|Quit and reopen the app.|The choices you left on are still on.
 T|access.dark|Dim the room, then turn on a bright lamp behind you, then use flickering light if you can. Point each time.|Tracking keeps working, or the app tells you what to fix (dim, backlit, harsh, flickering). Sim: 91 percent of gestures recognized with lighting compensation, 72 percent without.
 
 S|face|8|full|Face tracking and viewing-angle HUD|Phase 4
+C|face.recheck|Gesture calibration re-check
 T|face.hudscale|Start the cameras, enable live control and point so the ring and its caption are visible. Sit at your normal distance, then lean back to roughly twice that distance, then forward again.|The ring and caption grow as you lean back and shrink as you lean forward, smoothly. When the distance doubles the ring grows between 1.4 and 2.7 times on screen (sim: end-to-end error p95 33.9 percent of the ideal size, gate 36 percent; the sizing math alone is exact). It never gets smaller than 10 pt.
 T|face.depth|Measure with a tape from your eyes to the camera at 0.5 m, 1 m and 2 m (or as far as the room allows). Note the ring size at each.|Ring size increases with each step in the right order. Note the three sizes. Depth is not shown as a number in this build, so the ring size is the only live proxy for iris depth at 1 to 3 m, which the simulation could not check (the iris spans about 4 px at 1.3 m).
 T|face.glasses|Repeat the leaning test wearing glasses, then with the camera below your chin level (laptop on your knees).|The ring still scales, or the ring returns to a fixed size without jumping. Note which conditions lose it.
@@ -74,6 +83,7 @@ T|face.displaysize|Measure the visible width of each display with a ruler or tap
 
 S|spatial|18|full|Screen model, ray pointing and air trackpad|Phase 4
 G|spatial.wired|Open the Setup menu. Does it list Where are your screens…, Check my aim and Pointing, and does Where are your screens… put a target on a screen? Answer p only if it does.
+C|spatial.recheck|Gesture calibration re-check
 T|spatial.calibrate|From the Setup menu choose Where are your screens… (it also starts by itself after guided setup), then calibrate your laptop and one external monitor. Record the time and the hints the card shows.|The solve succeeds (sim: 59 of 60 calibrations) and the status line says Screens placed. Pointing follows your eyes now. It asks for 5 targets per screen, then about 20 cm of head movement and 5 more; a progress bar and a hold bar show where you are, and Skip this target works. Record how long it took per screen; the simulation could not say how long real people take with 10 targets.
 T|spatial.corners|Without recalibrating, move your chair 30 cm sideways and point at all four corners of each screen, three times each.|Median miss at most 1.5 degrees (about 1.6 cm at 60 cm), no corner worse than 5 degrees. Sim after chair moves: p50 0.61, p95 4.16 degrees (about 35 pt on screen), against 8.61 and 36.5 degrees with the Phase 2 mapping.
 T|spatial.fov|Note the camera model. If it is not a built-in Mac camera, note its field of view from its spec.|Calibration works for a field of view from 62 to 74 degrees (68 assumed). Outside that range the depth scale may not absorb the difference; record any aiming that is worse than the numbers above.
@@ -105,8 +115,10 @@ T|voice.noise|Play music or a TV at conversation volume and give 10 safe command
 T|voice.impostor.person|Have another person say Jarvis, volume up 10 times, then Jarvis, show desktop 10 times. Use someone with a similar voice if you can (a sibling or parent).|0 of 20 run. Sim: impostor false accept 0.0076 pooled (target 0.01, gate 0.025), shifted-pitch owners 16 percent accepted in sim. Twenty tries cannot prove a 1 percent rate; any run counts as a FAIL.
 T|voice.impostor.replay|Record yourself saying Jarvis, volume up on a phone. Play it near the Mac 10 times, at normal and at loud volume, once with you sitting in view and once with nobody in view.|0 of 10 run. Sim: a loudspeaker replay is accepted by the voice alone 0.167 of the time on the CI seed (0.611 before the replay detector, 0.093 pooled on fresh seeds), and with the owner's face in view the lip-sync check and the detector together stop all but 0.056 (0 on fresh seeds). So a recording played while you sit in view is the likeliest to get through: write how many did, and whether the HUD said it looked like a recording.
 T|voice.guest|Say Jarvis, start guest mode 10 minutes. Have the other person say Jarvis, volume up, then Jarvis, close this window. Then say Jarvis, end guest mode and have them try volume up again. Repeat once with Voice → Guest session → Allow guests for 10 minutes (safe commands only) and Voice → Guest session → End guest session instead of speaking.|The guest can run the safe command and is refused the risky one. After the session ends the guest is refused. Guests never get risky commands. The HUD status line shows Guest session on… and Guest session ended.
+C|voice.recheck|Gesture calibration re-check before the confirm-gesture steps
 T|voice.risky|Say Jarvis, close this window. While the HUD reads OPEN PALM TO CONFIRM · FIST TO CANCEL, hold an open palm up for about a second. Repeat and make a fist instead. Repeat and do nothing for 8 seconds. Repeat and press Return, then Esc. Try Jarvis, quit Safari and Jarvis, delete this.|The confirm gesture works: the HUD shows the question; an open palm held for 0.6 s runs the command and does not also click; a fist held for 0.45 s declines it; with no answer the request lapses after 7 seconds; Return confirms and Esc declines from the keyboard (the accessible alternative), and neither key reaches the app in front. A palm that was already open when the question came up must be lowered first. Declining with Esc must not also pause live control; if it does, write it down. Write how often the palm or fist was misread.
 T|voice.lipsync|Say Jarvis, volume up while holding your lips still and speaking through your teeth as little as you can, then say it normally with the mouth moving.|Normal speech runs. Sim: the lip-sync check rejects 0 of the owner's commands and 1.4 percent are rejected by the replay detector; mouth movement is read from the face tracker's lip landmarks, which the simulation did not have, so write whether any normal command was refused for looking like a recording and how often.
+C|voice.recheck2|Gesture calibration re-check before pointing by hand
 T|voice.putthat|Point at a window with your hand, then say Jarvis, move this window there while pointing at a destination.|The window moves to the destination, in at least 4 of 5 tries. This and there resolve to where the pointer rested when each word was said.
 T|voice.spoken|Give 5 commands and listen to the replies.|Replies are short, correct and not repeated, and the assistant never triggers itself (0 self-wakes in 10 replies).
 T|voice.latency|Record the screen with Shift-Command-5 including the microphone. Give 10 terminal commands such as Jarvis, mute. Step the video frame by frame: end of your last word to the first visible effect.|p95 at most 400 ms (24 frames at 60 fps). Sim, with the transcript delay modelled: p50 272 ms, p95 349 ms; real Whisper on CPU would be far slower, and the Neural Engine has not been timed. Extendable commands such as scroll down wait 300 ms longer, incomplete ones 500 ms. Write p50 and p95.

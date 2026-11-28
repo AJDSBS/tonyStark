@@ -367,6 +367,353 @@ run bash "$SANDBOX/macos/scripts/live-test.sh"
 status_not 0
 cleanup
 
+echo "live test: pausing and resuming"
+ltr() { run env LIVE_TEST_NOW="${NOW:-}" LIVE_TEST_APP_IDENTITY="${IDENT:-}" LIVE_TEST_TIMING_LOG="${TLOG:-}" bash "$SANDBOX/macos/scripts/live-test.sh" --dry-run --report-dir "$LT" "$@"; }
+ps() { local n; for ((n = 0; n < $1; n++)); do printf 'p\n'; done; }
+reports() { cat "$LT"/live-test-*.md; }
+pyj() { python3 -I -c 'import json, sys; print(eval(sys.argv[2], {"d": json.load(open(sys.argv[1]))}))' "$1" "$2"; }
+count_files() { local found=0 path; for path in "$@"; do if [ -e "$path" ]; then found=$((found + 1)); fi; done; printf '%d' "$found"; }
+one_session() { local path; for path in "$LT"/session-*.json; do printf '%s' "$path"; return; done; }
+fresh_lt() { sandbox; LT="$SANDBOX/lt"; NOW=""; IDENT=""; TLOG=""; }
+
+echo "  quit saves progress; resume starts the interrupted section again"
+fresh_lt
+ltr --section point,actions <<< "$(printf 'p\nf\nthe ring jumped\nq\n')"
+status_is 0
+has "$OUTPUT" "Progress saved to"
+has "$OUTPUT" "Resume with: bash"
+has "$OUTPUT" "--resume"
+has "$OUTPUT" "About 14 minutes are left (point, actions)"
+has "$OUTPUT" "starts again from its first step"
+assert test "$(count_files "$LT"/live-test-*.md)" -eq 0
+assert test "$(count_files "$LT"/session-*.json)" -eq 1
+assert test "$(pyj "$(one_session)" 'len(d["answers"])')" -eq 2
+assert test "$(count_files "$LT"/*.tmp.*)" -eq 0
+ltr --status <<< ""
+status_is 0
+has "$OUTPUT" "interrupted after 2 answers"
+has "$OUTPUT" "About 14 minutes left."
+ltr --resume <<< "$(ps 9; ps 6)"
+status_is 0
+has "$OUTPUT" "was interrupted after 2 answers (last: point.still)"
+has "$OUTPUT" "[point.arm]"
+has "$OUTPUT" "15 passed, 0 failed, 0 skipped"
+report="$(reports)"
+lacks "$report" "the ring jumped"
+lacks "$report" "FAIL"
+has "$report" "Sitting 2 (resumed)"
+assert test "$(pyj "$(one_session)" 'len(d["superseded"])')" -ge 2
+cleanup
+
+echo "  q works at every kind of prompt, and an unknown answer re-asks"
+fresh_lt
+ltr --section onboard <<< "$(printf 'q\n')"
+status_is 0
+has "$OUTPUT" "Progress saved to"
+ltr --resume <<< "$(printf 'p\nnonsense\nn\nq\n')"
+status_is 0
+has "$OUTPUT" "Answer p (pass), f (fail), s (skip), n (note first), b (back) or q (save and quit)."
+has "$OUTPUT" "Progress saved to"
+ltr --resume <<< "$(printf 'p\nf\nq\n')"
+status_is 0
+has "$OUTPUT" "What did you see instead?"
+has "$OUTPUT" "Progress saved to"
+cleanup
+
+echo "  a changed build warns, and the report marks old-build results"
+fresh_lt
+IDENT="1.0|10|identifier x"
+ltr --section point,actions <<< "$(ps 9; printf 'q\n')"
+status_is 0
+IDENT="1.0|11|identifier x"
+ltr --resume <<< "$(printf 'r\n'; ps 9; ps 6)"
+status_is 0
+has "$OUTPUT" "Warning: the installed app is not the one these finished sections were run on (now 1.0 build 11)"
+has "$OUTPUT" "was 1.0 build 10"
+has "$OUTPUT" "Those sections will be redone."
+has "$OUTPUT" "15 passed, 0 failed, 0 skipped"
+lacks "$(reports)" "old build"
+cleanup
+fresh_lt
+IDENT="1.0|10|identifier x"
+ltr --section point,actions <<< "$(ps 9; printf 'q\n')"
+IDENT="1.0|11|identifier x"
+ltr --resume <<< "$(printf 'k\n'; ps 6)"
+status_is 0
+has "$OUTPUT" "Kept. The report marks those results as from the older build."
+report="$(reports)"
+has "$report" "> Older build: these results were recorded on app 1.0 (10)"
+has "$report" "[old build 1.0 (10)]"
+has "$report" "9 results from an older build"
+has "$OUTPUT" "9 results from an older build."
+has "$OUTPUT" "15 passed, 0 failed, 0 skipped"
+cleanup
+fresh_lt
+IDENT="1.0|10|identifier x"
+ltr --section point,actions <<< "$(ps 9; printf 'q\n')"
+IDENT="1.0|10|identifier y"
+ltr --resume <<< "$(printf 'q\n')"
+status_is 0
+has "$OUTPUT" "its designated requirement changed too"
+has "$OUTPUT" "Progress saved to"
+IDENT="1.0|10|identifier x"
+ltr --resume <<< "$(ps 6)"
+status_is 0
+lacks "$OUTPUT" "Warning: the installed app"
+cleanup
+
+echo "  a stale preflight is re-run, a calibration re-check is asked after time has passed"
+fresh_lt
+NOW=1800000000
+ltr --section pre,point <<< "$(printf 'p\np\nq\n')"
+status_is 0
+lacks "$OUTPUT" "Calibration re-check"
+NOW=1800100000
+ltr --resume <<< "$(printf 'p\n'; ps 9)"
+status_is 0
+has "$OUTPUT" "hours old. Running its automatic checks again."
+has "$OUTPUT" "Calibration re-check, about 30 seconds (Pointing, cursor hold and smoothness)"
+report="$(reports)"
+has "$report" "SKIP pre.verify: verify-app (dry run) [re-run"
+has "$report" "## Calibration re-checks"
+has "$report" "before point: the target landed where I pointed"
+cleanup
+fresh_lt
+NOW=1800000000
+ltr --section pre,point <<< "$(printf 'p\np\nq\n')"
+NOW=1800003600
+ltr --resume <<< "$(printf 'r\n\np\n'; ps 9)"
+status_is 0
+lacks "$OUTPUT" "Running its automatic checks again"
+has "$OUTPUT" "Recalibrate now"
+has "$(reports)" "recalibrated, then the target landed where I pointed"
+cleanup
+fresh_lt
+NOW=1800000000
+ltr --section point <<< "$(printf 'q\n')"
+NOW=1800003600
+ltr --resume <<< "$(printf 's\n'; ps 9)"
+status_is 0
+has "$OUTPUT" "Skipped. Results in this section are not backed by a re-check"
+has "$(reports)" "skipped, so that section's results are not backed by a re-check"
+cleanup
+
+echo "  one merged report over three sittings, with latency only from this session's sections"
+fresh_lt
+TLOG="$SANDBOX/timing.log"
+python3 -I - "$TLOG" <<'PY'
+import sys, time
+
+def iso(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    for offset, p50, p95 in [(2, 10, 20), (1800, 999, 999), (3602, 30, 50), (5000, 777, 777), (7202, 20, 40)]:
+        handle.write("%s 60.0 fps · motion→action p50/p95 %.1f/%.1f ms (n=5) · inference 8.0/9.5 · queue 0.5/1.0 · gesture 0.1/0.2\n" % (iso(1800000000 + offset), p50, p95))
+PY
+NOW=1800000000
+ltr --section point,actions,twohand <<< "$(ps 9; printf 'q\n')"
+status_is 0
+NOW=1800003600
+ltr --resume <<< "$(printf 'p\n'; ps 6; printf 'q\n')"
+status_is 0
+has "$OUTPUT" "About 5 minutes are left (twohand)"
+ltr --report
+status_is 0
+has "$OUTPUT" "Not finished: twohand left"
+has "$OUTPUT" "from 2 five-second windows"
+has "$(reports)" "**Not finished:** twohand still to do"
+NOW=1800007200
+ltr --resume <<< "$(printf 'p\n'; ps 7)"
+status_is 0
+has "$OUTPUT" "22 passed, 0 failed, 0 skipped"
+has "$OUTPUT" "3 sittings"
+has "$OUTPUT" "Latency from 3 five-second windows with commands in them (15 samples), only from this session's sections across 3 sittings"
+has "$OUTPUT" "motion-to-action p50: median 20.0 ms, worst window 30.0 ms"
+has "$OUTPUT" "motion-to-action p95: median 40.0 ms, worst window 50.0 ms"
+lacks "$OUTPUT" "999"
+lacks "$OUTPUT" "777"
+assert test "$(count_files "$LT"/live-test-*.md)" -eq 1
+report="$(reports)"
+has "$report" "- Sitting 1:"
+has "$report" "- Sitting 2 (resumed):"
+has "$report" "- Sitting 3 (resumed):"
+has "$report" "## Pointing, cursor hold and smoothness"
+has "$report" "## Two-hand gestures and Mission Control"
+has "$report" "**PASS** twohand.pause"
+lacks "$report" "Not finished"
+ltr --status
+has "$OUTPUT" "finished, 3 sittings"
+cleanup
+
+echo "  b goes back and changes the previous answer"
+fresh_lt
+ltr --section point <<< "$(printf 'p\nf\noops\nb\np\np\n')"
+status_is 0
+has "$OUTPUT" "Going back to [point.still]. Your earlier answer was: fail, note: oops."
+has "$OUTPUT" "3 passed, 0 failed, 6 skipped"
+report="$(reports)"
+has "$report" "**PASS** point.still"
+lacks "$report" "oops"
+lacks "$report" "FAIL"
+cleanup
+fresh_lt
+ltr --section point <<< "$(printf 'b\np\nq\n')"
+status_is 0
+has "$OUTPUT" "There is nothing earlier in this sitting to change."
+cleanup
+fresh_lt
+ltr --section point,actions <<< "$(ps 9; printf 'b\nf\nlate\n'; ps 6)"
+status_is 1
+has "$OUTPUT" "Going back to [point.latency]. Your earlier answer was: pass."
+has "$OUTPUT" "14 passed, 1 failed, 0 skipped"
+has "$(reports)" "**FAIL** point.latency"
+cleanup
+fresh_lt
+ltr --section voice <<< "$(printf 'p\nb\ns\n')"
+status_is 0
+has "$OUTPUT" "Going back to [voice]. Your earlier answer was: pass."
+has "$(reports)" "SKIPPED: Phase 3 is not in this build."
+cleanup
+
+echo "  a damaged session file is handled"
+fresh_lt
+ltr --section point <<< "$(printf 'p\np\nq\n')"
+file="$(one_session)"
+printf '{"broken' > "$file"
+ltr --resume <<< ""
+status_is 0
+has "$OUTPUT" "recovered from its backup"
+has "$OUTPUT" "Resuming live test session"
+cleanup
+fresh_lt
+ltr --section point <<< "$(printf 'p\np\nq\n')"
+file="$(one_session)"
+rm -f "$file.bak"
+printf '{"broken' > "$file"
+ltr --resume <<< ""
+status_not 0
+has "$OUTPUT" "ignoring an unreadable session"
+has "$OUTPUT" "Start a fresh run without --resume"
+lacks "$OUTPUT" "Traceback"
+ltr --status
+status_not 0
+has "$OUTPUT" "No readable live-test session"
+lacks "$OUTPUT" "Traceback"
+ltr --section point <<< "$(printf 'q\n')"
+status_is 0
+has "$OUTPUT" "ignoring an unreadable session"
+has "$OUTPUT" "Tony Stark live test. Report:"
+assert test "$(count_files "$LT"/session-*.json)" -eq 2
+cleanup
+fresh_lt
+mkdir -p "$LT"
+printf '' > "$LT/session-empty.json"
+printf '{"format": 1, "id": "x"}' > "$LT/session-shape.json"
+printf '[1, 2]' > "$LT/session-list.json"
+ltr --resume <<< ""
+status_not 0
+lacks "$OUTPUT" "Traceback"
+ltr --section point <<< "$(printf 'q\n')"
+status_is 0
+lacks "$OUTPUT" "Traceback"
+cleanup
+
+echo "  resuming into update with earlier sections unfinished warns"
+fresh_lt
+ltr --section point,update <<< "$(printf 'p\np\nq\n')"
+status_is 0
+ltr --resume --section update <<< "$(printf 'c\n'; ps 7)"
+status_is 0
+has "$OUTPUT" "Warning: \"update\" replaces the installed app, but these earlier sections of this session are not finished: point."
+has "$OUTPUT" "7 passed, 0 failed, 0 skipped"
+cleanup
+fresh_lt
+ltr --section point,update <<< "$(printf 'p\np\nq\n')"
+ltr --resume --section update <<< "$(printf 'f\n'; ps 9; ps 7)"
+status_is 0
+has "$OUTPUT" "16 passed, 0 failed, 0 skipped"
+cleanup
+fresh_lt
+ltr --section point,update <<< "$(printf 'p\np\nq\n')"
+ltr --resume --section update <<< "$(printf 'q\n')"
+status_is 0
+has "$OUTPUT" "Progress saved to"
+ltr --resume <<< "$(ps 9; ps 7)"
+status_is 0
+lacks "$OUTPUT" "replaces the installed app"
+cleanup
+
+echo "  a new run asks whether to resume an unfinished session"
+fresh_lt
+ltr --section point <<< "$(printf 'p\nq\n')"
+status_is 0
+ltr --section point <<< "$(printf 'n\np\nq\n')"
+status_is 0
+has "$OUTPUT" "An unfinished session exists:"
+has "$OUTPUT" "Resume it, or start a fresh one?"
+assert test "$(count_files "$LT"/session-*.json)" -eq 2
+ltr --section point <<< "$(printf 'r\n'; ps 9)"
+status_is 0
+has "$OUTPUT" "Resuming live test session"
+has "$OUTPUT" "9 passed, 0 failed, 0 skipped"
+ltr --section point <<< ""
+status_is 0
+has "$OUTPUT" "An unfinished session exists:"
+assert test "$(count_files "$LT"/session-*.json)" -eq 3
+cleanup
+
+echo "  --list, --restart-section, --status, --report and the old flags combine with resume"
+fresh_lt
+ltr --list
+status_is 0
+has "$OUTPUT" "About 114 minutes for everything, 46 for --core."
+ltr --section point,actions <<< "$(ps 9; printf 'q\n')"
+ltr --list --resume
+status_is 0
+has "$OUTPUT" "STATE"
+has "$OUTPUT" "About 114 minutes for everything, 46 for --core."
+assert test "$(grep -c ' done ' <<< "$OUTPUT")" -eq 1
+ltr --restart-section point <<< "$(ps 9)"
+status_is 0
+has "$OUTPUT" "Redoing \"Pointing, cursor hold and smoothness\"."
+has "$OUTPUT" "This sitting is done. About 8 minutes are left (actions)."
+ltr --resume <<< "$(ps 6)"
+status_is 0
+has "$OUTPUT" "15 passed, 0 failed, 0 skipped"
+ltr --restart-section actions <<< "$(ps 6)"
+status_is 0
+has "$OUTPUT" "15 passed, 0 failed, 0 skipped"
+ltr --report
+status_is 0
+has "$OUTPUT" "Full report:"
+ltr --section nope
+status_not 0
+has "$OUTPUT" "There is no section 'nope'"
+ltr --restart-section nope
+status_not 0
+ltr --resume
+status_not 0
+has "$OUTPUT" "There is no unfinished session"
+ltr --help
+status_is 0
+has "$OUTPUT" "--resume [SESSION]"
+cleanup
+fresh_lt
+ltr --core <<< "$(printf 'q\n')"
+ltr --resume --section voice <<< "$(printf 'p\nq\n')"
+status_is 0
+has "$OUTPUT" "The selection for this session is now:  sections voice"
+ltr --status
+has "$OUTPUT" "sections voice"
+cleanup
+fresh_lt
+ltr --section point <<< "$(printf 'q\n')"
+ltr --resume "$(basename "$(one_session)" .json | sed 's/^session-//')" <<< "$(ps 9)"
+status_is 0
+has "$OUTPUT" "9 passed, 0 failed, 0 skipped"
+cleanup
+
 echo "python tools"
 run python3 -I -m unittest discover -s "$here" -p 'test_*.py'
 if [ "$STATUS" -eq 0 ]; then ok; else bad "python tool tests: $OUTPUT"; fi
