@@ -49,10 +49,24 @@ public enum LumaAnalyzer {
         let mean = total / Double(count)
         // Remove the scene's own top-to-bottom gradient before measuring stripes.
         let n = Double(rowMeans.count)
-        let slope = rowMeans.enumerated().map { (Double($0.offset) - (n - 1) / 2) * $0.element }.reduce(0, +)
-            / max(1e-9, rowMeans.indices.map { pow(Double($0) - (n - 1) / 2, 2) }.reduce(0, +))
-        let residual = rowMeans.enumerated().map { $0.element - mean - slope * (Double($0.offset) - (n - 1) / 2) }
-        let banding = sqrt(residual.map { $0 * $0 }.reduce(0, +) / n) / max(0.02, mean)
+        let center: Double = (n - 1) / 2
+        var covariance: Double = 0
+        var variance: Double = 0
+        for (index, value) in rowMeans.enumerated() {
+            let offset: Double = Double(index) - center
+            covariance += offset * value
+            variance += offset * offset
+        }
+        let slope: Double = covariance / max(1e-9, variance)
+        var residual: [Double] = []
+        residual.reserveCapacity(rowMeans.count)
+        for (index, value) in rowMeans.enumerated() {
+            let offset: Double = Double(index) - center
+            residual.append(value - mean - slope * offset)
+        }
+        var squares: Double = 0
+        for r in residual { squares += r * r }
+        let banding: Double = sqrt(squares / n) / max(0.02, mean)
         return LightStats(meanLuma: mean, handLuma: handCount >= 8 ? handTotal / Double(handCount) : nil,
                           clipped: Double(clipped) / Double(count), crushed: Double(crushed) / Double(count), banding: banding)
     }
