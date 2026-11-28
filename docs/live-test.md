@@ -18,14 +18,29 @@ Clone or download the repository on that Mac; the script is plain bash and needs
 ```sh
 cd macos
 bash scripts/live-test.sh --list         # the sections, their time boxes and which phase each needs
-bash scripts/live-test.sh --core         # about 46 minutes: the things only a Mac can prove
-bash scripts/live-test.sh                # everything, about 114 minutes
+bash scripts/live-test.sh --core         # 46 minutes: the things only a Mac can prove
+bash scripts/live-test.sh                # everything, 114 minutes
 bash scripts/live-test.sh --section voice,spatial   # pick sections
 ```
 
-For each step it prints what to do and what you should see. Answer **p** (pass), **f** (fail; it asks what you saw), **s** or Enter (skip) or **n** to attach a note first. Notes are where measured numbers go (counts such as "27 of 30", refresh rates, how long a step took).
+For each step it prints what to do and what you should see. Answer **p** (pass), **f** (fail; it asks what you saw), **s** or Enter (skip), **n** to attach a note first, **b** to go back and change the previous answer, or **q** to save your place and quit. Notes are where measured numbers go (counts such as "27 of 30", refresh rates, how long a step took).
 
-The report lands in `~/TonyStark-live-test/live-test-<timestamp>.md`. At the end the script prints a block that starts with a one-line result and ends with latency numbers; paste that block back. The full report has the detail, the `verify-app.sh` output and the display sizes macOS reported.
+The script saves after every answer, so you can stop whenever you like; see "Pausing and resuming" below. The report lands in `~/TonyStark-live-test/live-test-<id>.md`, where `<id>` is the start time of the session (the same id names `session-<id>.json` beside it, which holds the progress). It is written when the last step is answered, or any time with `--report`. At the end the script prints a block that starts with a one-line result and ends with latency numbers; paste that block back. The full report has the detail, the `verify-app.sh` output, the display sizes macOS reported and the time of each sitting.
+
+## Pausing and resuming
+
+The full session is about two hours, so it is built to be done in several sittings without losing accuracy.
+
+- **Pause anywhere.** Answer **q** at any prompt, or press Ctrl-C, and the script saves, prints the command to resume with and how many minutes are left, and exits with status 0. Nothing is lost between answers: progress goes to `~/TonyStark-live-test/session-<id>.json` after every answer (step, result, note, time, app version, build and designated requirement, macOS version, display setup), written atomically with the previous copy kept as `.bak`.
+- **Resume.** `--resume` continues the newest unfinished session, `--resume ID` (or a file path) a named one. `--status` lists what is done and left in minutes, `--list --resume` adds that to the section list, and `--restart-section ID` redoes one section. A new run without `--resume` asks whether to resume the unfinished session or start fresh (the old one is kept). `--core`, `--section`, `--app`, `--report-dir` and `--dry-run` combine with all of these; `--core` or `--section` on a resume replaces the session's selection.
+- **A section is never resumed mid-way.** A count such as "27 of 30" has to come from one sitting, so an interrupted section starts again from its first step. The answers it had are kept in the session file as set aside and do not reach the report.
+- **A changed app is noticed.** If the installed version, build or designated requirement differs from the one the finished sections ran on, the script warns and offers to redo them or keep them. Kept results are marked as old-build results in the report and in its summary.
+- **Calibration is re-checked.** Before `point`, `actions`, `twohand`, `access`, `face`, `spatial` and voice's confirm-gesture steps, if more than 15 minutes have passed since calibration was last checked (a pause always exceeds that), you point at the corners of your main display for about 30 seconds and answer **p**, **r** (recalibrate, then check again) or **s** (skip; the report says the section has no re-check). Each re-check is listed in the report. These 30 seconds are not in the section minutes.
+- **Old preflight is refreshed.** If the preflight's automatic checks are more than 24 hours old, a resume runs them again and the report marks them as re-run.
+- **Order is protected.** `update` stays last because it replaces the app, and `privacy` stays late. Resuming into `update` while earlier sections of the session are unfinished warns and offers to finish them first.
+- **Latency uses this session only.** The numbers at the end come from the timing-log windows recorded while this session's finished sections were open, across all sittings, never from older lines in the log (and not from sections kept from an older build).
+- **One report.** The report merges every sitting, with the start and end of each, and ends with the same summary block as a single sitting would.
+- **Damaged session file.** If `session-<id>.json` cannot be read, the script uses its `.bak` copy when that is good (the last answer may need repeating). Otherwise it names the file, leaves it alone and carries on without it; start a fresh run.
 
 ## Skipping what the build does not have
 
@@ -55,7 +70,7 @@ The order puts what is cheapest and most informative first, and the section that
 | 11 | `privacy` Privacy and diagnostics | 6 | core | No network connections, the report shows only numbers, a forced crash is recorded, nothing is sent. |
 | 12 | `update` Updates and permission continuity | 10 | core | Sparkle old-to-new, grants survive, same designated requirement, voice enrollment survives, the second-launch automatic-check question. |
 
-The gesture sections come before voice and screens because they share one calibration. Privacy comes after everything so the network check covers a long session. Update is last because it replaces the installed app. The times add up to about 114 minutes; they assume the setup in "Before you start" is ready, and the voice section is the one most likely to run long.
+The gesture sections come before voice and screens because they share one calibration. Privacy comes after everything so the network check covers a long session. Update is last because it replaces the installed app. The times add up to what `--list` prints: About 114 minutes for everything, 46 for `--core`. They assume the setup in "Before you start" is ready, and the voice section is the one most likely to run long.
 
 ## Pass criteria that are numbers
 
@@ -106,7 +121,7 @@ The steps use the names in the phase branches: the **Accessibility** menu with *
 | Gesture, voice and plugin help | Help → Gestures, voice and plugins, and the Help wedge of the radial menu |
 | Plugin commands | Radial menu wedges, and voice phrases such as "say hello" once the plugin's permission is allowed |
 
-When a phase lands under a different menu or step name, update `macos/scripts/live-test.steps`; the format is documented at the top of that file, and a test checks that every record is well formed and that no step is a placeholder.
+When a phase lands under a different menu or step name, update `macos/scripts/live-test.steps`; the format is documented at the top of that file (including the `C` records that place the calibration re-checks), and a test checks that every record is well formed, that no step is a placeholder, and that `update` stays last.
 
 ## What only this session can prove about the wiring
 
