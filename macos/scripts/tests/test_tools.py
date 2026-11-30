@@ -11,6 +11,9 @@ import tempfile
 import textwrap
 import time
 import unittest
+import wave
+import zipfile
+from pathlib import Path
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, SCRIPTS)
@@ -28,6 +31,77 @@ def load(name, filename):
 appcast = load("appcast_tool", "appcast-tool.py")
 plist = load("plist_tool", "plist-tool.py")
 session = load("live_test_session", "live-test-session.py")
+capture = load("voice_capture_ingest", "voice-capture/ingest-voice-capture.py")
+
+
+class VoiceCaptureTests(unittest.TestCase):
+    def fixture(self, tmp, extra=None):
+        enrollment, commands = capture.protocol()
+        voice = io.BytesIO()
+        with wave.open(voice, "wb") as audio:
+            audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            audio.writeframes(b"\x01\0" * 16000)
+        takes = []
+
+        def take(key, prompt, role, session, speaker, command=None, flags=()):
+            takes.append(dict(item=dict(id=key, prompt=prompt, role=role, session=session, speaker=speaker,
+                                        condition="quiet", command=command), file=f"audio/{key}.wav",
+                              timestamp="2026-01-01T00:00:00Z", mic="fixture", duration=1, rmsDBFS=-20,
+                              snrDB=20, speechStart=0.2, speechEnd=0.8, flags=flags))
+
+        for i, text in enumerate(enrollment, 1):
+            take(f"s1-owner-enroll-{i}", text, "enroll", 1, "owner")
+        for seed in (1, 2):
+            take(f"s{seed}-owner-quiet-1", f"Jarvis, {commands[0]}.", "owner", seed, "owner", commands[0])
+        take("s2-other-quiet-1", f"Jarvis, {commands[0]}.", "impostor", 2, "other", commands[0])
+        take("s2-owner-quiet-2", f"Jarvis, {commands[0]}.", "owner", 2, "owner", commands[0], ["clipped"])
+        meta = dict(schemaVersion=1, simulated=True, takes=takes,
+                    consents=[dict(session=t, speaker=s, timestamp="2026-01-01T00:00:00Z")
+                              for t, s in [(1, "owner"), (2, "owner"), (2, "other")]])
+        path = Path(tmp) / "capture.zip"
+        with zipfile.ZipFile(path, "w") as packed:
+            packed.writestr("manifest.json", json.dumps(meta))
+            for t in takes:
+                packed.writestr(t["file"], voice.getvalue())
+            if extra:
+                packed.writestr(extra, b"no")
+        return path
+
+    def test_capture_uses_repo_prompts(self):
+        import re
+
+        enrollment, commands = capture.protocol()
+        swift = (Path(SCRIPTS) / "voice-capture/record-tonystark-voice.sh").read_text()
+        shipped = (Path(SCRIPTS).parent / "Sources/Voice/Enrollment.swift").read_text()
+        for source, name, expected in [(swift, "enrollment", enrollment), (swift, "commands", commands),
+                                       (shipped, "standard", enrollment)]:
+            values = re.search(rf"let {name} = \[(.*?)\]", source, re.S).group(1)
+            self.assertEqual(re.findall(r'"([^"]+)"', values), expected)
+
+    def test_session_split_keeps_session_one_enrollment_and_separates_impostor(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            source = self.fixture(tmp)
+            output = Path(tmp) / "corpus"
+            capture.convert(source, output, allow_simulated=True)
+            manifest = json.loads((output / "manifest.json").read_text())
+            self.assertEqual(manifest["seeds"], [1, 2])
+            self.assertEqual(manifest["qualityExcluded"], ["s2-owner-quiet-2"])
+            clips = manifest["clips"]
+            for seed in (1, 2):
+                self.assertEqual([c["captureSession"] for c in clips if c["seed"] == seed and
+                                  c["role"] == "enroll"], [1] * 10)
+            self.assertEqual([(c["speaker"], c["owner"]) for c in clips if c["role"] == "impostor"],
+                             [("other", None)])
+            self.assertTrue(all((output / c["file"]).is_file() for c in clips))
+
+    def test_rejects_unexpected_zip_path_and_simulated_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "corpus"
+            with self.assertRaisesRegex(ValueError, "simulated"):
+                capture.convert(self.fixture(tmp), output)
+            with self.assertRaisesRegex(ValueError, "not declared"):
+                capture.convert(self.fixture(tmp, "../outside"), output, allow_simulated=True)
+            self.assertFalse(output.exists())
 
 SIG = base64.b64encode(bytes(64)).decode()
 KEY = base64.b64encode(bytes(range(1, 33))).decode()
