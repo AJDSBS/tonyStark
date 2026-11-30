@@ -35,6 +35,7 @@ bash scripts/build-app.sh
 rm -rf "/Applications/Tony Stark.app" && ditto "build/Tony Stark.app" "/Applications/Tony Stark.app"   # adjust to build-app.sh's output path
 bash scripts/live-test.sh            # full, ~114 min
 bash scripts/live-test.sh --core     # ~46 min
+bash scripts/live-test.sh --smoke    # ~30 min
 bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 ```
 - `build-app.sh` signs ad hoc by default; `SIGN_IDENTITY` gives a stable designated requirement so camera/mic/Accessibility grants survive rebuilds. Needs Apple Silicon, Xcode CLT `swift`, `python3`; fetches MediaPipe runtime + models.
@@ -44,7 +45,7 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 - Manual: only preflight (`verify-app.sh`) and timing-log collection are automatic; every step waits for p / f / s / n.
 - Sections: pre, onboard, point, actions, twohand, access, face, spatial, voice, help, privacy, update (run update last). `--section a,b`, `--list`, `--status`, `--restart-section ID`, `--report`, `b` = back one answer.
 - Pause/resume (PR #10): progress saved atomically to `~/TonyStark-live-test/session-<id>.json` (+ `.bak`); warns if the app build changed. Must keep working on bash 3.2.
-- Open offer to Arav: a ~30-minute smoke-test mode. Not built yet.
+- Smoke mode: `--smoke` runs preflight (3 min), setup (8), pointing (6), single-hand actions (8) and two-hand gestures (5). It does not cover voice or release updates. Preview with `--smoke --list`; resume with plain `--resume`.
 
 ## History
 - Phases 0–7 built as stacked PRs, all merged into main via PR #9 (merge `ee36387`, 2026-11-26). PRs #2–#8 closed as superseded.
@@ -61,9 +62,9 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 - Motion-to-cursor p50/p95 12/26 ms (gate ≤20/≤40). Gesture correctness 0.991. HUD angular error p50/p95 4.3%/14.5%. Packaging 149 checks, 0 failed.
 - Unproven on real hardware: AppKit multi-screen, real camera (0.15 s face-age limit may stall screen calibration), real voices/rooms, Neural Engine/GPU performance, replay attack, projector near the seat (~5° median error, documented calibration limit).
 
-## Open items
+## Priorities
 1. Support Arav's live test: fix whatever he reports, fast.
 2. Owner-voice FRR down to ≤3% without raising FAR.
-3. Optional 30-min smoke test mode for `live-test.sh`.
+3. Optional 30-min smoke test mode for `live-test.sh`: available with `--smoke`; not yet verified in a Mac live run.
 4. Decide whether `.github/workflows/macos.yml` stays (Arav hasn't answered; low priority). Consider pinning CI Xcode to match Arav's SDK so compiler-only failures show up in CI.
 5. Developer ID signing + notarization + first DMG/appcast when he's ready to ship.

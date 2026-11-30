@@ -18,10 +18,13 @@ Clone or download the repository on that Mac; the script is plain bash and needs
 ```sh
 cd macos
 bash scripts/live-test.sh --list         # the sections, their time boxes and which phase each needs
+bash scripts/live-test.sh --smoke        # 30 minutes: preflight, setup, pointing, one- and two-hand gestures
 bash scripts/live-test.sh --core         # 46 minutes: the things only a Mac can prove
 bash scripts/live-test.sh                # everything, 114 minutes
 bash scripts/live-test.sh --section voice,spatial   # pick sections
 ```
+
+Use `--smoke --list` to preview the smoke sections. Smoke mode does not test voice, screen calibration beyond guided setup, or release updates. Use a full run or pick the sections you need for broader coverage; `--smoke` cannot be combined with `--section` or `--core`.
 
 For each step it prints what to do and what you should see. Answer **p** (pass), **f** (fail; it asks what you saw), **s** or Enter (skip), **n** to attach a note first, **b** to go back and change the previous answer, or **q** to save your place and quit. Notes are where measured numbers go (counts such as "27 of 30", refresh rates, how long a step took).
 
@@ -32,7 +35,7 @@ The script saves after every answer, so you can stop whenever you like; see "Pau
 The full session is about two hours, so it is built to be done in several sittings without losing accuracy.
 
 - **Pause anywhere.** Answer **q** at any prompt, or press Ctrl-C, and the script saves, prints the command to resume with and how many minutes are left, and exits with status 0. Nothing is lost between answers: progress goes to `~/TonyStark-live-test/session-<id>.json` after every answer (step, result, note, time, app version, build and designated requirement, macOS version, display setup), written atomically with the previous copy kept as `.bak`.
-- **Resume.** `--resume` continues the newest unfinished session, `--resume ID` (or a file path) a named one. `--status` lists what is done and left in minutes, `--list --resume` adds that to the section list, and `--restart-section ID` redoes one section. A new run without `--resume` asks whether to resume the unfinished session or start fresh (the old one is kept). `--core`, `--section`, `--app`, `--report-dir` and `--dry-run` combine with all of these; `--core` or `--section` on a resume replaces the session's selection.
+- **Resume.** `--resume` continues the newest unfinished session, `--resume ID` (or a file path) a named one. `--status` lists what is done and left in minutes, `--list --resume` adds that to the section list, and `--restart-section ID` redoes one section. A new run without `--resume` asks whether to resume the unfinished session or start fresh (the old one is kept). A plain `--resume` keeps the current section selection, including a smoke run's selection; passing `--smoke`, `--core` or `--section` on resume replaces it. `--app`, `--report-dir` and `--dry-run` work with smoke mode too.
 - **A section is never resumed mid-way.** A count such as "27 of 30" has to come from one sitting, so an interrupted section starts again from its first step. The answers it had are kept in the session file as set aside and do not reach the report.
 - **A changed app is noticed.** If the installed version, build or designated requirement differs from the one the finished sections ran on, the script warns and offers to redo them or keep them. Kept results are marked as old-build results in the report and in its summary.
 - **Calibration is re-checked.** Before `point`, `actions`, `twohand`, `access`, `face`, `spatial` and voice's confirm-gesture steps, if more than 15 minutes have passed since calibration was last checked (a pause always exceeds that), you point at the corners of your main display for about 30 seconds and answer **p**, **r** (recalibrate, then check again) or **s** (skip; the report says the section has no re-check). Each re-check is listed in the report. These 30 seconds are not in the section minutes.
