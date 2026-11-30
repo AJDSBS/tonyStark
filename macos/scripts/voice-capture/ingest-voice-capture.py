@@ -75,8 +75,9 @@ def load_archive(path, enrollment, commands, allow_simulated):
             start, end, duration, _, _ = bounds
             if abs(frames / 16_000 - duration) > 1 / 16_000 or not 0 <= start <= end <= duration:
                 raise ValueError(f"{clip_id}: invalid WAV duration or speech bounds")
-            if not take["flags"] and end - start < 0.24:
-                raise ValueError(f"{clip_id}: missing usable speech bounds")
+            if not take["flags"] and round(end * 16_000) - round(start * 16_000) < 3_840:
+                print(f"Warning: excluding {clip_id}: less than 240 ms of usable speech")
+                take["flags"] = ["insufficient_speech"]
             result.append((take, audio))
         if names != declared:
             raise ValueError("ZIP includes files not declared by the recording kit")

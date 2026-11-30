@@ -35,7 +35,7 @@ capture = load("voice_capture_ingest", "voice-capture/ingest-voice-capture.py")
 
 
 class VoiceCaptureTests(unittest.TestCase):
-    def fixture(self, tmp, extra=None):
+    def fixture(self, tmp, extra=None, speech_bounds=None):
         enrollment, commands = capture.protocol()
         voice = io.BytesIO()
         with wave.open(voice, "wb") as audio:
@@ -44,10 +44,11 @@ class VoiceCaptureTests(unittest.TestCase):
         takes = []
 
         def take(key, prompt, role, session, speaker, command=None, flags=()):
+            start, end = (speech_bounds or {}).get(key, (0.2, 0.8))
             takes.append(dict(item=dict(id=key, prompt=prompt, role=role, session=session, speaker=speaker,
                                         condition="quiet", command=command), file=f"audio/{key}.wav",
                               timestamp="2026-01-01T00:00:00Z", mic="fixture", duration=1, rmsDBFS=-20,
-                              snrDB=20, speechStart=0.2, speechEnd=0.8, flags=flags))
+                              snrDB=20, speechStart=start, speechEnd=end, flags=flags))
 
         for i, text in enumerate(enrollment, 1):
             take(f"s1-owner-enroll-{i}", text, "enroll", 1, "owner")
@@ -102,6 +103,17 @@ class VoiceCaptureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not declared"):
                 capture.convert(self.fixture(tmp, "../outside"), output, allow_simulated=True)
             self.assertFalse(output.exists())
+
+    def test_accepts_exact_minimum_speech_and_excludes_short_take(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as log:
+            source = self.fixture(tmp, speech_bounds={"s1-owner-quiet-1": (0.34, 0.58),
+                                                     "s2-other-quiet-1": (0.34, 0.56)})
+            output = Path(tmp) / "corpus"
+            capture.convert(source, output, allow_simulated=True)
+            manifest = json.loads((output / "manifest.json").read_text())
+            self.assertIn("s1-owner-quiet-1", [c["id"] for c in manifest["clips"]])
+            self.assertIn("s2-other-quiet-1", manifest["qualityExcluded"])
+            self.assertIn("Warning: excluding s2-other-quiet-1", log.getvalue())
 
 SIG = base64.b64encode(bytes(64)).decode()
 KEY = base64.b64encode(bytes(range(1, 33))).decode()
