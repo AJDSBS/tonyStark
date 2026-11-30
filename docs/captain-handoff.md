@@ -95,6 +95,31 @@ The threshold-only and scoring-only searches both selected the shipped settings 
 
 **Decision: no Swift change.** No candidate met ≤3% FRR; the smallest regression-set FRR was 24.5% and that candidate worsened the holdout FRR. The lowest holdout FRR was 20.1% and that candidate doubled raw impostor accepts on seeds 10–12. Keep the current verifier and the acceptance criteria. Next, collect consented, labeled wake-plus-command and enrollment recordings from real Macs across speakers and conditions, then validate a stronger model or enrollment design on a fresh speaker-disjoint split before changing the app.
 
+#### Follow-up: recording quality, waveform augmentation, denoising and retries
+
+The first round's multi-condition experiment used separately synthesized enrollment takes, not augmented copies of the same recording. Its score calibration did not use test-utterance quality, and it did not test denoising. This round tested all three with ECAPA, selecting on seeds 4–7 with no increase in raw impostor, hard-impostor or either replay accept count. Eight configurations were frozen before scoring on seeds 10–12 and the same speaker-disjoint holdout; the holdout was not used to choose their settings.
+
+- **Quality-aware calibration (QMF):** Adjust the normalized score with bounded SNR and voiced-duration terms using the same estimates as Swift's `SignalQuality`, not the corpus's injected SNR.
+- **Augmentation:** Mix the original enrollment centroid equally with a centroid from pink noise, reverb, and combined noise/reverb copies of the ten accepted recordings, or take the maximum normalized score over four condition centroids and calibrate that joint score against the cohort. The recordings can be augmented while in memory; the app currently discards each recording by default and would not need to persist audio.
+- **Denoising:** Try spectral subtraction on test clips below estimated SNR gates of 15, 20 and 25 dB, taking the noise profile from pre-speech audio. The experiment used the benchmark's known speech boundaries; live VAD and pre-roll behavior were not tested. Replay detection still used unmodified audio.
+- **Retry estimate:** For an eligible near miss within the shipped 0.8 score band, average with the next same-owner clip using the shipped quality weights and apply the same threshold. This models the speaker check with one retry, assuming the owner is present and speech is recognized as transcribed. It excludes risky commands and audio flagged as replay, but is not an end-to-end pipeline or live Mac FRR; retry impostor acceptance was not measured.
+
+Each result is **first-attempt FRR / modeled two-attempt FRR**, then raw impostor, hard-impostor and replay accept counts. For seeds 10–12 the denominators are 216 owner, 1,188 impostor, 81 hard-impostor and 54 replay trials; for the holdout they are 288, 1,152, 108 and 72. Replay counts are speaker-only / with detector.
+
+| Frozen configuration | 10–12 FRR (%) | Impostor | Hard | Replay | Holdout FRR (%) | Impostor | Hard | Replay |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shipped ECAPA | 25.5 / 20.4 | 2 | 20 | 18 / 5 | 20.8 / 16.0 | 11 | 27 | 26 / 3 |
+| QMF | 25.0 / 20.4 | 3 | 17 | 18 / 5 | 20.1 / 13.9 | 12 | 26 | 26 / 3 |
+| Denoise | 24.1 / 19.4 | 2 | 20 | 19 / 5 | 20.8 / 14.9 | 11 | 28 | 26 / 3 |
+| Denoise + QMF | 24.5 / 19.0 | 3 | 17 | 18 / 5 | 20.8 / 14.6 | 12 | 25 | 26 / 3 |
+| Augmented centroid | 30.6 / 22.2 | 2 | 16 | 18 / 5 | 21.5 / 17.4 | 7 | 23 | 26 / 3 |
+| Maximum over condition centroids | 39.4 / 27.3 | 2 | 15 | 15 / 4 | 32.3 / 24.3 | 4 | 20 | 22 / 2 |
+| Augmented centroid + QMF | 29.6 / 19.4 | 2 | 18 | 16 / 4 | 24.7 / 18.4 | 6 | 24 | 23 / 3 |
+| Augmented centroid + denoise | 30.6 / 22.2 | 2 | 16 | 18 / 5 | 22.2 / 18.4 | 6 | 22 | 26 / 3 |
+| Augmented centroid + denoise + QMF | 27.3 / 18.1 | 3 | 21 | 18 / 5 | 24.0 / 16.3 | 5 | 24 | 32 / 5 |
+
+**Decision unchanged.** No configuration reached 3% on either set, even under the modeled retry. Denoising recovered three first-attempt owner commands on seeds 10–12 at the cost of one more speaker-only replay accept there and one more hard-impostor accept on the holdout. QMF took two fewer holdout misses at the cost of one additional raw impostor accept on each set. Neither justifies shipping a Swift change.
+
 ## Open items
 1. Support Arav's live test: fix whatever he reports, fast.
 2. Owner-voice FRR down to ≤3% without raising FAR.
