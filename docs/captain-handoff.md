@@ -61,6 +61,40 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 - Motion-to-cursor p50/p95 12/26 ms (gate ≤20/≤40). Gesture correctness 0.991. HUD angular error p50/p95 4.3%/14.5%. Packaging 149 checks, 0 failed.
 - Unproven on real hardware: AppKit multi-screen, real camera (0.15 s face-age limit may stall screen calibration), real voices/rooms, Neural Engine/GPU performance, replay attack, projector near the seat (~5° median error, documented calibration limit).
 
+### Owner-voice FRR investigation
+
+Reproduced the shipped ECAPA baseline with the repository corpus generator and CPU embedding script in Docker (`swift:6.0-noble`), then scored with `tonystark-bench --suite voice`. Seed 1 passed all 37 CI voice gates; the CI maximum of 34% FRR is not the 3% target. The numbers below count first-attempt speaker decisions, except the last column, which includes the audio replay detector (no face).
+
+| Baseline | Owner rejects (FRR) | Raw impostor accepts | Hard-impostor accepts | Speaker-only replay accepts | Replay accepts with detector |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Seed 1 | 12/72 (16.7%) | 9/396 (2.27%) | 9/27 | 11/18 | 3/18 |
+| Seeds 10–12 | 55/216 (25.5%) | 2/1,188 (0.17%) | 20/81 | 18/54 | 5/54 |
+| Holdout, seeds 100–103 | 60/288 (20.8%) | 11/1,152 (0.95%) | 27/108 | 26/72 | 3/72 |
+
+- **SNR, seeds 10–12:** <12 dB: 28/46 rejected; 12–21 dB: 14/78; ≥22 dB: 5/59; clean: 8/33. Seed 1 also missed 6/20 clean clips, versus 3/14 below 12 dB. Noise matters, but does not explain all misses.
+- **Speech duration, seeds 10–12:** <1.5 s: 20/47 rejected; 1.5–<2.25 s: 34/155; ≥2.25 s: 1/14. These are observed associations, not controlled effects.
+- **Per owner (24 commands each):** seed 10: 2, 11, 1 misses; seed 11: 3, 9, 8; seed 12: 4, 10, 7 (owner indices 0–2). Seed 1: 9, 3, 0. On seed 1, lowering the threshold enough to reject only 2/72 owner commands increased raw impostor accepts from 9 to 19.
+- **Holdout misses:** by SNR in the same order: 26/61, 15/92, 7/82, 12/53; by duration: 21/49, 36/218, 3/21. Per-owner misses (24 commands each): seed 100: 17/5/11; 101: 7/5/1; 102: 1/2/3; 103: 4/4/0.
+
+Candidates were selected on seeds 4–7, then frozen before scoring seeds 10–12 and a new Piper-only holdout (100–103). The holdout's 12 owner and 96 impostor identities did not overlap the corresponding identities from seeds 0–12 or one another across holdout seeds. It is still synthetic, not a separate TTS model or a live Mac test. Candidate speaker scores are offline; the shipped Swift replay detector is applied unchanged.
+
+| Frozen candidate | Corpus | Owner rejects (FRR) | Raw impostor accepts | Hard-impostor accepts | Speaker-only replay accepts | Replay accepts with detector |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Mixed standard and command-like prompts | 10–12 | 73/216 (33.8%) | 1/1,188 | 13/81 | 15/54 | 5/54 |
+| Mixed standard and command-like prompts | Holdout | 84/288 (29.2%) | 3/1,152 | 24/108 | 14/72 | 1/72 |
+| Multi-condition enrollment | 10–12 | 80/216 (37.0%) | 1/1,188 | 15/81 | 13/54 | 4/54 |
+| Multi-condition enrollment | Holdout | 90/288 (31.3%) | 2/1,152 | 18/108 | 21/72 | 2/72 |
+| Multi-condition enrollment and recalibration | 10–12 | 65/216 (30.1%) | 2/1,188 | 16/81 | 12/54 | 4/54 |
+| Multi-condition enrollment and recalibration | Holdout | 79/288 (27.4%) | 4/1,152 | 19/108 | 23/72 | 3/72 |
+| ECAPA + CAM++, multi-condition | 10–12 | 70/216 (32.4%) | **4/1,188** | 14/81 | 10/54 | 3/54 |
+| ECAPA + CAM++, multi-condition | Holdout | 58/288 (20.1%) | 10/1,152 | 19/108 | 19/72 | 2/72 |
+| ECAPA + ResNet34-LM, mixed prompts | 10–12 | 53/216 (24.5%) | 2/1,188 | 13/81 | 13/54 | 4/54 |
+| ECAPA + ResNet34-LM, mixed prompts | Holdout | 64/288 (22.2%) | 7/1,152 | 18/108 | 18/72 | 2/72 |
+
+The threshold-only and scoring-only searches both selected the shipped settings under the development guardrails. The mixed-prompt candidates used ten phrases (five standard, five command-like); the multi-condition candidates used twenty clips and modeled different environments, not the current ten-phrase onboarding. Benchmark templates bypass the live enrollment acceptance checks. Any future enrollment proposal must pass the existing quality, replay and separation checks in `EnrollmentSession` using recordings the app can actually collect.
+
+**Decision: no Swift change.** No candidate met ≤3% FRR; the smallest regression-set FRR was 24.5% and that candidate worsened the holdout FRR. The lowest holdout FRR was 20.1% and that candidate doubled raw impostor accepts on seeds 10–12. Keep the current verifier and the acceptance criteria. Next, collect consented, labeled wake-plus-command and enrollment recordings from real Macs across speakers and conditions, then validate a stronger model or enrollment design on a fresh speaker-disjoint split before changing the app.
+
 ## Open items
 1. Support Arav's live test: fix whatever he reports, fast.
 2. Owner-voice FRR down to ≤3% without raising FAR.
