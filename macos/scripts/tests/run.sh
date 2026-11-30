@@ -738,6 +738,21 @@ has "$OUTPUT" "Done (5):"
 has "$OUTPUT" "Left (0):"
 cleanup
 
+echo "  narrowing to --smoke or --core excludes earlier out-of-scope failures from the result"
+for scope in --smoke --core; do
+  fresh_lt
+  NOW=1796023069
+  ltr <<< "$(ps 36; printf 'f\nexcluded access failure\n'; ps 7; printf 'q\n')"
+  status_is 0
+  has "$OUTPUT" "minutes are left (face, spatial, voice, help, privacy, update)."
+  ltr --resume "$scope" <<< "c"
+  status_is 0
+  has "$OUTPUT" "34 passed, 0 failed"
+  lacks "$OUTPUT" "excluded access failure"
+  has "$(reports)" "**FAIL** access.menu:"
+  cleanup
+done
+
 echo "python tools"
 run python3 -I -m unittest discover -s "$here" -p 'test_*.py'
 if [ "$STATUS" -eq 0 ]; then ok; else bad "python tool tests: $OUTPUT"; fi

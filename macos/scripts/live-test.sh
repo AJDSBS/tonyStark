@@ -638,5 +638,5 @@ say ""
 say "======== paste this back ========"
 say "$paste_back"
 say "================================="
-read -r _ fail _ <<< "$(lts counts "$session")"
+read -r _ fail _ <<< "$(lts counts "$session" --steps "$steps_file")"
 [ "$fail" -eq 0 ]
