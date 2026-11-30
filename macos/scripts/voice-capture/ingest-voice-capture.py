@@ -95,9 +95,9 @@ def convert(archive, output, allow_simulated=False):
     if len(reference) != len(enrollment):
         raise ValueError(f"session 1 needs all {len(enrollment)} unflagged owner enrollment prompts; found {len(reference)}")
     trials = [(t, a) for t, a in good if t["item"]["role"] != "enroll"]
-    seeds = sorted({t["item"]["session"] for t, _ in trials if t["item"]["role"] == "owner"})
-    if not seeds or any(t["item"]["session"] not in seeds for t, _ in trials):
-        raise ValueError("each session with command recordings needs at least one usable owner command")
+    if not any(t["item"]["role"] == "owner" for t, _ in trials):
+        raise ValueError("at least one usable owner command is required")
+    seeds = sorted({t["item"]["session"] for t, _ in trials})
     output.mkdir(parents=True, exist_ok=False)
     (output / "audio").mkdir()
     clips = []

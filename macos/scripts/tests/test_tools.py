@@ -35,7 +35,7 @@ capture = load("voice_capture_ingest", "voice-capture/ingest-voice-capture.py")
 
 
 class VoiceCaptureTests(unittest.TestCase):
-    def fixture(self, tmp, extra=None, speech_bounds=None):
+    def fixture(self, tmp, extra=None, speech_bounds=None, owner_sessions=(1, 2)):
         enrollment, commands = capture.protocol()
         voice = io.BytesIO()
         with wave.open(voice, "wb") as audio:
@@ -52,7 +52,7 @@ class VoiceCaptureTests(unittest.TestCase):
 
         for i, text in enumerate(enrollment, 1):
             take(f"s1-owner-enroll-{i}", text, "enroll", 1, "owner")
-        for seed in (1, 2):
+        for seed in owner_sessions:
             take(f"s{seed}-owner-quiet-1", f"Jarvis, {commands[0]}.", "owner", seed, "owner", commands[0])
         take("s2-other-quiet-1", f"Jarvis, {commands[0]}.", "impostor", 2, "other", commands[0])
         take("s2-owner-quiet-2", f"Jarvis, {commands[0]}.", "owner", 2, "owner", commands[0], ["clipped"])
@@ -114,6 +114,17 @@ class VoiceCaptureTests(unittest.TestCase):
             self.assertIn("s1-owner-quiet-1", [c["id"] for c in manifest["clips"]])
             self.assertIn("s2-other-quiet-1", manifest["qualityExcluded"])
             self.assertIn("Warning: excluding s2-other-quiet-1", log.getvalue())
+
+    def test_imports_impostor_only_session_but_requires_some_owner_commands(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            output = Path(tmp) / "corpus"
+            with self.assertRaisesRegex(ValueError, "at least one usable owner command"):
+                capture.convert(self.fixture(tmp, owner_sessions=()), output, allow_simulated=True)
+            capture.convert(self.fixture(tmp, owner_sessions=(1,)), output, allow_simulated=True)
+            manifest = json.loads((output / "manifest.json").read_text())
+            self.assertEqual(manifest["seeds"], [1, 2])
+            self.assertEqual([(c["role"], c["seed"]) for c in manifest["clips"] if c["role"] != "enroll"],
+                             [("owner", 1), ("impostor", 2)])
 
 SIG = base64.b64encode(bytes(64)).decode()
 KEY = base64.b64encode(bytes(range(1, 33))).decode()
