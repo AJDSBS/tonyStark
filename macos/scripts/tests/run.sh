@@ -753,6 +753,22 @@ for scope in --smoke --core; do
   cleanup
 done
 
+echo "  restarting a section outside the selection includes its new result"
+fresh_lt
+NOW=1796023069
+ltr --section point <<< "$(ps 9)"
+status_is 0
+ltr --restart-section actions <<< "$(printf 'f\nrestarted click failed\n'; ps 5)"
+status_is 1
+has "$OUTPUT" "14 passed, 1 failed, 0 skipped"
+has "$OUTPUT" "restarted click failed"
+ltr --report
+status_is 0
+has "$OUTPUT" "14 passed, 1 failed, 0 skipped"
+ltr --status
+has "$OUTPUT" "sections point"
+cleanup
+
 echo "python tools"
 run python3 -I -m unittest discover -s "$here" -p 'test_*.py'
 if [ "$STATUS" -eq 0 ]; then ok; else bad "python tool tests: $OUTPUT"; fi

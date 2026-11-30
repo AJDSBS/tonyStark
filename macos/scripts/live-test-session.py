@@ -453,8 +453,10 @@ def cmd_finish(a):
 
 
 def counted_answers(data, sections):
-    selected = {section["id"] for section in wanted(sections, data["selection"])}
-    return [answer for answer in data["answers"] if answer.get("section") in selected and answer.get("kind") in COUNTED]
+    in_scope = {section["id"] for section in wanted(sections, data["selection"])}
+    latest_sitting = len(data["sittings"])
+    in_scope.update(sid for sid, section in data["sections"].items() if section.get("sitting") == latest_sitting)
+    return [answer for answer in data["answers"] if answer.get("section") in in_scope and answer.get("kind") in COUNTED]
 
 
 def counts(data, answers):
