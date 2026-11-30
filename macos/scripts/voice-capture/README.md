@@ -27,7 +27,7 @@ You only need the attached `record-tonystark-voice.sh` file, your Mac's Terminal
 
    They can optionally repeat with `--session 2`. Use the same second speaker both times. Don't substitute other people or use a recording of someone.
 
-When you finish (or type `q`), Terminal prints the exact path, `~/Desktop/tonystark-voice-YYYY-MM-DD.zip`. **Attach the latest ZIP in the same private Devin chat** after checking that everyone recorded agrees to share it for this evaluation. That ZIP contains all kept takes from both sittings and the optional speaker; send only the newest one. Nothing is uploaded automatically. Raw recordings remain in `~/tonystark-voice-capture` so you can resume. You can delete that folder and the ZIP locally when you no longer need them. Do not share the ZIP publicly.
+When you finish (or type `q`), Terminal prints the exact ZIP path and an `open -R` command. Paste that command into Terminal to reveal the ZIP in Finder. Recordings and archives stay in `~/tonystark-voice-capture`, outside iCloud Desktop and Documents. **Attach the latest ZIP in the same private Devin chat** after checking that everyone recorded agrees to share it for this evaluation. That ZIP contains all kept takes from both sittings and the optional speaker; send only the newest one. Nothing is uploaded automatically. You can delete the capture folder when you no longer need to resume or keep the recordings. Do not share the ZIP publicly.
 
 ### Evaluator: prepare the corpus and embeddings
 

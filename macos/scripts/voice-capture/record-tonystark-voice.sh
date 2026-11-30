@@ -265,15 +265,13 @@ func save(_ manifest: Manifest, at root: URL) throws {
     try encoder.encode(manifest).write(to: root.appendingPathComponent("manifest.json"), options: .atomic)
 }
 
-func archive(_ manifest: Manifest, root: URL, home: URL) throws {
+func archive(_ manifest: Manifest, root: URL) throws {
     guard !manifest.takes.isEmpty else { print("No accepted recordings; nothing to zip."); return }
-    let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
-    try fs.createDirectory(at: desktop, withIntermediateDirectories: true)
     let date = DateFormatter()
     date.locale = Locale(identifier: "en_US_POSIX")
     date.dateFormat = "yyyy-MM-dd"
-    let output = desktop.appendingPathComponent("tonystark-voice-\(date.string(from: Date())).zip")
-    let staged = desktop.appendingPathComponent(".tonystark-\(UUID()).zip")
+    let output = root.appendingPathComponent("tonystark-voice-\(date.string(from: Date())).zip")
+    let staged = root.appendingPathComponent(".tonystark-\(UUID()).zip")
     defer { try? fs.removeItem(at: staged) }
     let files = ["manifest.json"] + manifest.takes.map(\.file)
     let process = Process()
@@ -297,6 +295,8 @@ func archive(_ manifest: Manifest, root: URL, home: URL) throws {
         throw Failure("Could not write \(output.path). The original takes are still saved in \(root.path).")
     }
     print("Saved \(manifest.takes.count) recordings: \(output.path)")
+    let quotedPath = output.path.replacingOccurrences(of: "'", with: "'\\''")
+    print("To show the ZIP in Finder: open -R '\(quotedPath)'")
     print("Nothing has been sent. Attach that ZIP in the Devin chat only if everyone recorded agrees. Keep it private.")
 }
 
@@ -349,7 +349,7 @@ func run() throws {
         take: while true {
             switch ask("Enter = record • s = skip until next run • q = save ZIP and quit") {
             case "s": break take
-            case "q": return try archive(manifest, root: root, home: home)
+            case "q": return try archive(manifest, root: root)
             case "": break
             default: continue
             }
@@ -374,13 +374,13 @@ func run() throws {
                     break take
                 case "r": break review
                 case "s": break take
-                case "q": return try archive(manifest, root: root, home: home)
+                case "q": return try archive(manifest, root: root)
                 default: continue
                 }
             }
         }
     }
-    try archive(manifest, root: root, home: home)
+    try archive(manifest, root: root)
 }
 
 do {
