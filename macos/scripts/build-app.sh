@@ -15,6 +15,7 @@
 #   SU_FEED_URL, SU_PUBLIC_ED_KEY  Sparkle feed and public EdDSA key (defaults in scripts/release.conf).
 #   RELEASE=1                  Refuse to build without a Developer ID identity and a real update key.
 #   KEEP_SPARKLE_XPC=1         Keep Sparkle's XPC services (only a sandboxed app needs them).
+#   SKIP_TRACKER_FETCH=1       Use the MediaPipe files already in vendor/; fail if they are absent.
 #   ENT_DISABLE_LIBRARY_VALIDATION, ENT_ALLOW_JIT, ENT_ALLOW_UNSIGNED_EXECUTABLE_MEMORY =1
 #                              Relax the hardened runtime. Off by default; docs/release.md says when to use them.
 set -euo pipefail
@@ -41,8 +42,12 @@ app_dir="$PWD/build/$APP_NAME.app"
 mkdir -p build
 plist_tool info build/Info.plist.check && rm -f build/Info.plist.check
 
-log "Fetching the hand tracker"
-python3 scripts/fetch-tracker.py
+if [ "${SKIP_TRACKER_FETCH:-0}" = 1 ]; then
+  [ -f vendor/mediapipe/libmediapipe.dylib ] && [ -f vendor/mediapipe/hand_landmarker.task ] && [ -f vendor/mediapipe/face_landmarker.task ] || die "SKIP_TRACKER_FETCH=1 but the MediaPipe runtime or models are missing from vendor/mediapipe."
+else
+  log "Fetching the hand tracker"
+  python3 scripts/fetch-tracker.py
+fi
 log "Building (swift build -c release)"
 swift build -c release
 bin_dir="$(swift build -c release --show-bin-path)"

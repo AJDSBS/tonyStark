@@ -715,6 +715,7 @@ has "$OUTPUT" "9 passed, 0 failed, 0 skipped"
 cleanup
 
 echo "  unattended live-test automation writes its report in skipped dry mode"
+sandbox
 AUTO_OUT="$SANDBOX/tmp/live-test-auto"
 run python3 "$SANDBOX/macos/scripts/live-test-auto.py" --out "$AUTO_OUT" --skip-preflight --skip-tests --skip-bench --skip-package --skip-app
 status_is 0
