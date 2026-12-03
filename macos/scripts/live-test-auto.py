@@ -198,6 +198,9 @@ def render_report(out, checks, duration):
              "Result: **%s** — %d passed, %d failed, %d skipped in %.1f minutes." % ("FAIL" if failed else "PASS", passed, len(failed), skipped, duration / 60), "",
              "This lane proves what a Devin Mac can prove without a camera or real microphone. It does not mark physical camera, microphone, display or second-person checks as passed.", "",
              "## Automated evidence", "", "| Check | Section | Result | Detail |", "| --- | --- | --- | --- |"]
+    if any("VirtualMac" in c.get("detail", "") for c in checks):
+        lines.insert(5, "")
+        lines.insert(6, "Host note: this is a virtualized Mac. The scorecards use the same seed counts as CI; treat any remaining performance-only failure as a virtualization signal until CI or Arav's hardware reproduces it.")
     for c in checks:
         detail = c["detail"].replace("|", "\\|").replace("\n", " ")
         lines.append("| `%s` %s | `%s` | **%s** | %s |" % (c["id"], c["title"], c["section"], c["status"].upper(), detail))
@@ -259,11 +262,11 @@ def main():
         if runner.run("bench.compile", "benchmark executable builds", "pre", ["swift", "build", "-c", "release", "--product", "tonystark-bench"], timeout=1200):
             bench = ROOT / ".build" / "release" / "tonystark-bench"
             results = out / "bench-results"
-            runner.run("bench.hand", "gesture/cursor simulation scorecard meets thresholds", "point", [str(bench), "--out", str(results), "--quiet", "--thresholds", "Benchmarks/thresholds.json", "--baseline", "Benchmarks/baseline-phase0.json"], timeout=900)
-            runner.run("bench.universal", "universal UX simulation scorecard meets thresholds", "access", [str(bench), "--universal", "--out", str(results), "--quiet", "--thresholds", "Benchmarks/universal-thresholds.json"], timeout=900)
-            runner.run("bench.spatial", "spatial pointing simulation scorecard meets thresholds", "spatial", [str(bench), "--suite", "spatial", "--out", str(results), "--quiet", "--spatial-thresholds", "Benchmarks/thresholds-spatial.json"], timeout=900)
-            runner.run("bench.stark", "Stark gesture simulation scorecard meets thresholds", "actions", [str(bench), "--suite", "stark", "--out", str(results), "--quiet", "--stark-thresholds", "Benchmarks/thresholds-stark.json"], timeout=900)
-            runner.run("bench.hologram", "hologram/plugin simulation scorecard meets thresholds", "help", [str(bench), "--suite", "hologram", "--out", str(results), "--quiet", "--hologram-thresholds", "Benchmarks/thresholds-hologram.json"], timeout=900)
+            runner.run("bench.hand", "gesture/cursor simulation scorecard meets thresholds", "point", [str(bench), "--seeds", "6", "--out", str(results), "--quiet", "--thresholds", "Benchmarks/thresholds.json", "--baseline", "Benchmarks/baseline-phase0.json"], timeout=900)
+            runner.run("bench.universal", "universal UX simulation scorecard meets thresholds", "access", [str(bench), "--universal", "--seeds", "2", "--ambient-hours", "8", "--out", str(results), "--quiet", "--thresholds", "Benchmarks/universal-thresholds.json"], timeout=900)
+            runner.run("bench.spatial", "spatial pointing simulation scorecard meets thresholds", "spatial", [str(bench), "--suite", "spatial", "--seeds", "6", "--out", str(results), "--quiet", "--spatial-thresholds", "Benchmarks/thresholds-spatial.json"], timeout=900)
+            runner.run("bench.stark", "Stark gesture simulation scorecard meets thresholds", "actions", [str(bench), "--suite", "stark", "--seeds", "6", "--out", str(results), "--quiet", "--stark-thresholds", "Benchmarks/thresholds-stark.json"], timeout=900)
+            runner.run("bench.hologram", "hologram/plugin simulation scorecard meets thresholds", "help", [str(bench), "--suite", "hologram", "--seeds", "6", "--out", str(results), "--quiet", "--hologram-thresholds", "Benchmarks/thresholds-hologram.json"], timeout=900)
     else:
         runner.add("bench.hand", "simulation scorecards", "point", "skipped", "--skip-bench")
     if not args.skip_app:
