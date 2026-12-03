@@ -38,11 +38,6 @@ SECTIONS = {
     "update": ("Updates and permission continuity", "Old-to-new Sparkle update, signed permission continuity, Keychain continuity and second-launch auto-check prompt."),
 }
 
-MANUAL_ONLY = {
-    "pre.verify", "pre.install", "swift.test", "bench.hand", "bench.universal", "bench.spatial", "bench.stark", "bench.hologram",
-    "package.build", "package.verify", "package.dmg", "app.smoke", "app.network"
-}
-
 class Runner:
     def __init__(self, out):
         self.out = out
@@ -81,7 +76,7 @@ class Runner:
         data = {"started": dt.datetime.fromtimestamp(self.started, dt.timezone.utc).isoformat(),
                 "durationSeconds": round(time.time() - self.started, 3), "checks": self.checks}
         (self.out / "summary.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        report = render_report(self.out, self.checks, data["durationSeconds"])
+        report = render_report(self.checks, data["durationSeconds"])
         (self.out / "live-test-auto.md").write_text(report, encoding="utf-8")
         return report
 
@@ -190,7 +185,7 @@ def app_smoke(runner):
         runner.add("app.smoke.prepare", "automation plugin fixture is staged", "help", "failed", str(error))
 
 
-def render_report(out, checks, duration):
+def render_report(checks, duration):
     passed = sum(1 for c in checks if c["status"] == "passed")
     failed = [c for c in checks if c["status"] == "failed"]
     skipped = sum(1 for c in checks if c["status"] == "skipped")
