@@ -722,7 +722,6 @@ assert test -f "$AUTO_OUT/live-test-auto.md"
 assert test -f "$AUTO_OUT/summary.json"
 run grep -q 'What still needs Arav' "$AUTO_OUT/live-test-auto.md"
 if [ "$STATUS" -eq 0 ]; then ok; else bad "automation report missing manual split"; fi
-cleanup
 
 echo "  --smoke runs five sections in about 30 minutes and keeps the selection on resume"
 fresh_lt
