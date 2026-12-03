@@ -130,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         voice.lips = session.mouth
         hologramSettings = HologramSettingsStore().load()
         applyHologramSettings()
-        pluginRegistry.grants = PluginGrantStore().load()
+        pluginRegistry.grants = automationOptions?.pluginPath == nil ? PluginGrantStore().load() : PluginGrants()
         if automationOptions != nil { automationTrace("before plugin discovery") }
         let discoveryFolder = automationOptions?.pluginPath.map(URL.init(fileURLWithPath:)) ?? Self.pluginsFolder
         pluginRegistry.discover(in: discoveryFolder)
