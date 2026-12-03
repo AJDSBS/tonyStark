@@ -59,7 +59,7 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 ## CI
 - Keep `.github/workflows/macos.yml`: in addition to the Linux Swift tests and scorecards, it runs the macOS Swift tests with real tracker fixtures. `packaging.yml` checks the app bundle, signatures and disk image; it doesn't run those tests.
 - Both macOS CI jobs use GitHub's `xcode-27` runner with Xcode 27.2 explicitly selected and the macOS 27.2 SDK checked before building. The tag/manual release workflow is separate.
-- On `5c66bca`, GitHub Actions blocked all four jobs before any steps ran. Its [Swift](https://github.com/AJDSBS/tonyStark/actions/runs/46173039618) and [Packaging](https://github.com/AJDSBS/tonyStark/actions/runs/46173039653) annotations cite failed account payments or a spending limit. The billing owner needs to resolve that and rerun both workflows.
+- On `5c66bca`, GitHub Actions blocked all four jobs before any steps ran, citing failed account payments or a spending limit. All four passed when [Swift](https://github.com/AJDSBS/tonyStark/actions/runs/46173039618/attempts/2) and [Packaging](https://github.com/AJDSBS/tonyStark/actions/runs/46173039653/attempts/2) were rerun after the hold cleared.
 
 ## Known gaps (Phase 7 simulation, CPU only)
 - **Voice owner FRR 25.5% (target 3%) — weakest area.** Impostor FAR 0.17% (target 1%, met). Earlier: loudspeaker replay accepted ~61%; "Jarvis" misheard as "Jervis/Darvish" ~1/3 of the time.
@@ -70,5 +70,5 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 1. Support Arav's live test: fix whatever he reports, fast.
 2. Owner-voice FRR down to ≤3% without raising FAR.
 3. Optional 30-min smoke test mode for `live-test.sh`.
-4. Rerun main's CI once GitHub Actions billing is restored and verify the Xcode 27.2 pin in both macOS CI jobs.
+4. Verify the Xcode 27.2 pin in both macOS CI jobs before merging [PR #11](https://github.com/AJDSBS/tonyStark/pull/11).
 5. Developer ID signing + notarization + first DMG/appcast when he's ready to ship.
