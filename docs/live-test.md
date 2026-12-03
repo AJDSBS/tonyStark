@@ -13,6 +13,10 @@ Simulation and CI cannot see a camera, a notary service, a TCC prompt or a real 
 
 Clone or download the repository on that Mac; the script is plain bash and needs only Python 3 (already on macOS with the Command Line Tools).
 
+## Run the unattended lane first
+
+On macOS, run `python3 scripts/live-test-auto.py` before spending human camera time. It covers the build/package, headless app-path tests, simulation scorecards, running-app menu/help/plugin/diagnostics inspection and network-socket evidence. [live-test-automation](live-test-automation.md) explains exactly what remains manual; investigate any automated failure before this hands-on pass.
+
 ## Run it
 
 ```sh

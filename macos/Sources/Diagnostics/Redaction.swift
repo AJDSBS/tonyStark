@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// The only way text gets into a diagnostics report. Every string field has a pattern it must
 /// match in full; anything else becomes nil, so a new kind of input is rejected until someone
@@ -66,10 +71,18 @@ public enum Redactor {
         return result
     }
 
+    /// The kernel host name. `ProcessInfo.hostName` may try to resolve the host and can block for a long
+    /// time on a Mac with a broken local network/DNS path; diagnostics must never hang on that lookup.
+    public static var hostName: String {
+        var bytes = [CChar](repeating: 0, count: 256)
+        gethostname(&bytes, bytes.count)
+        return String(cString: bytes)
+    }
+
     /// The values worth scrubbing for on this machine.
     public static var machineSpecificLiterals: [String] {
-        var values = [NSUserName(), NSFullUserName(), NSHomeDirectory(), ProcessInfo.processInfo.hostName]
-        values += ProcessInfo.processInfo.hostName.split(separator: ".").map(String.init)
+        var values = [NSUserName(), NSFullUserName(), NSHomeDirectory(), hostName]
+        values += hostName.split(separator: ".").map(String.init)
         return values.filter { $0.count >= 3 && $0 != "/" }
     }
 }
