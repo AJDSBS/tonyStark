@@ -37,7 +37,7 @@ var targets: [Target] = [
     .testTarget(name: "PluginsTests", dependencies: ["Plugins", "HologramSimulation", "Intent", "Gestures"]),
     .testTarget(name: "SettingsTests", dependencies: ["Settings", "Gestures", "Intent", "Perception", "Spatial"]),
     .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
-    .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "Simulation", "SpatialSimulation", "VoiceSimulation", "Voice", "Plugins", "Settings", "Spatial", "Onboarding", "Intent", "Gestures", "Perception"]),
+    .testTarget(name: "AppCoreTests", dependencies: ["AppCore", "Hologram", "Simulation", "SpatialSimulation", "VoiceSimulation", "Voice", "Plugins", "Settings", "Spatial", "Onboarding", "Intent", "Gestures", "Perception"]),
     .testTarget(name: "VoiceTests", dependencies: ["Voice", "VoiceSimulation", "Intent", "Perception"])
 ]
 var products: [Product] = [

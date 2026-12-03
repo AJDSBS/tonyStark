@@ -71,13 +71,19 @@ jobs:
 
   macos:
     name: macOS app
-    runs-on: macos-15
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     defaults:
       run:
         working-directory: macos
     steps:
       - uses: actions/checkout@v4
-      - run: swift --version
+      - name: Check the pinned Xcode and macOS SDK
+        run: |
+          xcodebuild -version
+          test "$(xcrun --sdk macosx --show-sdk-version)" = "27.2"
+          swift --version
       - run: python3 scripts/fetch-tracker.py
       - run: bash scripts/fetch-fixtures.sh
       - name: Tests, including the real tracker on photographs and decoded video
