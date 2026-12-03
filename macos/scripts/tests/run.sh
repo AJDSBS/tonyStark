@@ -724,6 +724,61 @@ run grep -q 'What still needs Arav' "$AUTO_OUT/live-test-auto.md"
 if [ "$STATUS" -eq 0 ]; then ok; else bad "automation report missing manual split"; fi
 cleanup
 
+echo "  --smoke runs five sections in about 30 minutes and keeps the selection on resume"
+fresh_lt
+ltr --smoke --list
+status_is 0
+assert test "$(awk 'NR > 1 && NF && $1 != "About" {print $1}' <<< "$OUTPUT" | paste -sd, -)" = "pre,onboard,point,actions,twohand"
+has "$OUTPUT" "About 30 minutes for --smoke."
+ltr --core --smoke
+status_not 0
+has "$OUTPUT" "--smoke cannot be combined with --core or --section."
+ltr --smoke --section voice
+status_not 0
+has "$OUTPUT" "--smoke cannot be combined with --core or --section."
+ltr --smoke <<< "q"
+status_is 0
+has "$OUTPUT" "About 30 minutes are left (pre, onboard, point, actions, twohand)."
+ltr --resume < /dev/null
+status_is 0
+ltr --status
+status_is 0
+has "$OUTPUT" "sections pre,onboard,point,actions,twohand"
+has "$OUTPUT" "Done (5):"
+has "$OUTPUT" "Left (0):"
+cleanup
+
+echo "  narrowing to --smoke or --core excludes earlier out-of-scope failures from the result"
+for scope in --smoke --core; do
+  fresh_lt
+  NOW=1796023069
+  ltr <<< "$(ps 36; printf 'f\nexcluded access failure\n'; ps 7; printf 'q\n')"
+  status_is 0
+  has "$OUTPUT" "minutes are left (face, spatial, voice, help, privacy, update)."
+  ltr --resume "$scope" <<< "c"
+  status_is 0
+  has "$OUTPUT" "34 passed, 0 failed"
+  lacks "$OUTPUT" "excluded access failure"
+  has "$(reports)" "**FAIL** access.menu:"
+  cleanup
+done
+
+echo "  restarting a section outside the selection includes its new result"
+fresh_lt
+NOW=1796023069
+ltr --section point <<< "$(ps 9)"
+status_is 0
+ltr --restart-section actions <<< "$(printf 'f\nrestarted click failed\n'; ps 5)"
+status_is 1
+has "$OUTPUT" "14 passed, 1 failed, 0 skipped"
+has "$OUTPUT" "restarted click failed"
+ltr --report
+status_is 0
+has "$OUTPUT" "14 passed, 1 failed, 0 skipped"
+ltr --status
+has "$OUTPUT" "sections point"
+cleanup
+
 echo "python tools"
 run python3 -I -m unittest discover -s "$here" -p 'test_*.py'
 if [ "$STATUS" -eq 0 ]; then ok; else bad "python tool tests: $OUTPUT"; fi
