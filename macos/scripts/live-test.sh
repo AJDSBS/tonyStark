@@ -2,12 +2,14 @@
 # A guided, time-boxed hands-on test of an installed Tony Stark. It runs the automatic checks itself, asks you to do each
 # physical step and answer pass, fail, skip or note, and writes one timestamped markdown report you can paste back.
 # You can stop at any prompt and carry on later without losing accuracy.
-#   live-test.sh [--app PATH] [--section ID[,ID...]] [--core] [--list] [--dry-run] [--report-dir DIR]
+#   live-test.sh [--app PATH] [--section ID[,ID...]] [--core] [--smoke] [--list] [--dry-run] [--report-dir DIR]
 #                [--resume [SESSION]] [--status [SESSION]] [--report [SESSION]] [--restart-section ID]
 #     --app              the installed app, default "/Applications/Tony Stark.app"
 #     --section          only these sections (see --list)
-#     --core             only the sections marked core, the shortest useful session
-#     --list             print the sections with their time boxes and exit (with --resume, also what is done)
+#     --core             only the sections marked core
+#     --smoke            preflight, setup, pointing, and one- and two-hand gestures (about 30 min)
+#                        cannot be combined with --core or --section
+#     --list             print sections and time boxes (with --smoke, only the smoke sections; with --resume, also what is done)
 #     --dry-run          run no system checks and do not require a Mac; questions still read answers from standard input, and end of input means skip. For testing the script itself
 #     --report-dir       default ~/TonyStark-live-test; sessions and the report live here
 #     --resume [SESSION] continue the newest unfinished session, or the one named (an id or a file), at the start of the section you were in
@@ -24,7 +26,7 @@ scripts_dir="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$scripts_dir/lib/common.sh"
 
-app="/Applications/$APP_NAME.app"; app_given=0; only=""; core=0; list=0; dry=0; sel_given=0
+app="/Applications/$APP_NAME.app"; app_given=0; only=""; core=0; smoke=0; list=0; dry=0; sel_given=0
 resume=0; resume_spec=""; status=0; status_spec=""; report_only=0; report_spec=""; restart_section=""
 default_report_dir="$HOME/TonyStark-live-test"
 report_dir="$default_report_dir"
@@ -40,6 +42,7 @@ while [ $# -gt 0 ]; do
     --app) app="${2:-}"; app_given=1; shift 2 ;;
     --section) only="${2:-}"; sel_given=1; shift 2 ;;
     --core) core=1; sel_given=1; shift ;;
+    --smoke) smoke=1; shift ;;
     --list) list=1; shift ;;
     --dry-run) dry=1; shift ;;
     --report-dir) report_dir="${2:-}"; shift 2 ;;
@@ -51,6 +54,11 @@ while [ $# -gt 0 ]; do
     *) die "Unknown option $1" ;;
   esac
 done
+if [ "$smoke" = 1 ]; then
+  [ "$sel_given" = 0 ] || die "--smoke cannot be combined with --core or --section."
+  only=pre,onboard,point,actions,twohand
+  sel_given=1
+fi
 [ -f "$steps_file" ] || die "Cannot find $steps_file."
 
 lts() { python3 -I "$scripts_dir/live-test-session.py" "$@"; }
@@ -94,6 +102,7 @@ if [ "$list" = 1 ]; then
   if [ "$states" = " " ]; then printf '%-10s %-5s %-5s %s\n' ID MIN TIER TITLE; else printf '%-10s %-5s %-5s %-12s %s\n' ID MIN TIER STATE TITLE; fi
   while IFS='|' read -r kind id minutes tier title depends; do
     [ "$kind" = S ] || continue
+    if [ "$smoke" = 1 ] && ! in_list "$id" " ${only//,/ } "; then continue; fi
     needs="$([ "$depends" != - ] && printf '  [needs %s]' "$depends")"
     if [ "$states" = " " ]; then
       printf '%-10s %-5s %-5s %s%s\n' "$id" "$minutes" "$tier" "$title" "$needs"
@@ -105,7 +114,11 @@ if [ "$list" = 1 ]; then
     total=$((total + minutes))
     if [ "$tier" = core ]; then core_total=$((core_total + minutes)); fi
   done < <(grep -E '^S\|' "$steps_file")
-  printf '\nAbout %d minutes for everything, %d for --core.\n' "$total" "$core_total"
+  if [ "$smoke" = 1 ]; then
+    printf '\nAbout %d minutes for --smoke.\n' "$total"
+  else
+    printf '\nAbout %d minutes for everything, %d for --core.\n' "$total" "$core_total"
+  fi
   exit 0
 fi
 
@@ -625,5 +638,5 @@ say ""
 say "======== paste this back ========"
 say "$paste_back"
 say "================================="
-read -r _ fail _ <<< "$(lts counts "$session")"
+read -r _ fail _ <<< "$(lts counts "$session" --steps "$steps_file")"
 [ "$fail" -eq 0 ]

@@ -452,11 +452,16 @@ def cmd_finish(a):
     return mutate(a, lambda data: data.__setitem__("finished", a.now))
 
 
-def counts(data):
+def counted_answers(data, sections):
+    in_scope = {section["id"] for section in wanted(sections, data["selection"])}
+    latest_sitting = len(data["sittings"])
+    in_scope.update(sid for sid, section in data["sections"].items() if section.get("sitting") == latest_sitting)
+    return [answer for answer in data["answers"] if answer.get("section") in in_scope and answer.get("kind") in COUNTED]
+
+
+def counts(data, answers):
     passed = failed = skipped = old = 0
-    for answer in data["answers"]:
-        if answer.get("kind") not in COUNTED:
-            continue
+    for answer in answers:
         if data["sections"].get(answer.get("section"), {}).get("stale"):
             old += 1
         if answer["result"] == "p":
@@ -469,7 +474,8 @@ def counts(data):
 
 
 def cmd_counts(a):
-    print("%d %d %d %d" % counts(load(a.session)))
+    data = load(a.session)
+    print("%d %d %d %d" % counts(data, counted_answers(data, load_steps(a.steps))))
     return 0
 
 
@@ -571,7 +577,8 @@ def result_line(answer, stale):
 
 
 def build_report(data, sections, log, path):
-    passed, failed, skipped, old = counts(data)
+    answers = counted_answers(data, sections)
+    passed, failed, skipped, old = counts(data, answers)
     pending, minutes = left_of(data, sections)
     order = {}
     for section in sections:
@@ -632,7 +639,7 @@ def build_report(data, sections, log, path):
     out += ["", "## Numbers", "", "~~~"] + numbers + ["~~~"]
     summary = "Tony Stark live test %s: %d passed, %d failed, %d skipped." % (data["id"], passed, failed, skipped)
     failures = []
-    for answer in sorted([item for item in data["answers"] if item["result"] == "f" and item["kind"] in COUNTED],
+    for answer in sorted([item for item in answers if item["result"] == "f"],
                          key=lambda item: item["ts"]):
         note = " — %s" % answer["note"] if answer.get("note") else ""
         failures.append("- %s: %s%s" % (answer["step"], answer.get("label", ""), note))
@@ -732,7 +739,7 @@ def main(argv):
     p = add("last-answer", cmd_last_answer, now=False)
     p.add_argument("step")
     add("finish", cmd_finish)
-    add("counts", cmd_counts, now=False)
+    add("counts", cmd_counts, steps=True, now=False)
     p = add("report", cmd_report, steps=True, now=False)
     p.add_argument("--out", required=True)
     p.add_argument("--timing-log", default="")
