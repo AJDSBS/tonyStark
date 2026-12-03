@@ -33,7 +33,8 @@ cd macos
 export SIGN_IDENTITY="Apple Development: Gaurav Jain (P39WY8LDW8)"
 bash scripts/build-app.sh
 rm -rf "/Applications/Tony Stark.app" && ditto "build/Tony Stark.app" "/Applications/Tony Stark.app"   # adjust to build-app.sh's output path
-bash scripts/live-test.sh            # full, ~114 min
+python3 scripts/live-test-auto.py    # unattended Devin-Mac lane
+bash scripts/live-test.sh            # full manual, ~114 min
 bash scripts/live-test.sh --core     # ~46 min
 bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 ```
@@ -41,10 +42,11 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 - With a dev identity, live-test **preflight fails on notarization/Gatekeeper/hardened runtime — expected**. Skip the `update` section (needs two Developer ID builds + test appcast). No GitHub release/DMG exists yet.
 
 ## Live test (`macos/scripts/live-test.sh`)
+- Unattended lane: `python3 scripts/live-test-auto.py`; see `docs/live-test-automation.md`. It covers full Swift tests, scorecards, packaging/DMG, running-app menu/help/plugin/diagnostics inspection and network sockets.
 - Manual: only preflight (`verify-app.sh`) and timing-log collection are automatic; every step waits for p / f / s / n.
 - Sections: pre, onboard, point, actions, twohand, access, face, spatial, voice, help, privacy, update (run update last). `--section a,b`, `--list`, `--status`, `--restart-section ID`, `--report`, `b` = back one answer.
 - Pause/resume (PR #10): progress saved atomically to `~/TonyStark-live-test/session-<id>.json` (+ `.bak`); warns if the app build changed. Must keep working on bash 3.2.
-- Open offer to Arav: a ~30-minute smoke-test mode. Not built yet.
+- `docs/live-test-automation.md` is the physical/manual split source of truth.
 
 ## History
 - Phases 0–7 built as stacked PRs, all merged into main via PR #9 (merge `ee36387`, 2026-11-26). PRs #2–#8 closed as superseded.
@@ -64,6 +66,6 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 ## Open items
 1. Support Arav's live test: fix whatever he reports, fast.
 2. Owner-voice FRR down to ≤3% without raising FAR.
-3. Optional 30-min smoke test mode for `live-test.sh`.
+3. Unattended live-test automation lane (this branch); smoke mode remains PR #13.
 4. Decide whether `.github/workflows/macos.yml` stays (Arav hasn't answered; low priority). Consider pinning CI Xcode to match Arav's SDK so compiler-only failures show up in CI.
 5. Developer ID signing + notarization + first DMG/appcast when he's ready to ship.

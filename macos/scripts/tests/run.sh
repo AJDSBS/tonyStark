@@ -714,6 +714,16 @@ status_is 0
 has "$OUTPUT" "9 passed, 0 failed, 0 skipped"
 cleanup
 
+echo "  unattended live-test automation writes its report in skipped dry mode"
+AUTO_OUT="$SANDBOX/tmp/live-test-auto"
+run python3 "$SANDBOX/macos/scripts/live-test-auto.py" --out "$AUTO_OUT" --skip-preflight --skip-tests --skip-bench --skip-package --skip-app
+status_is 0
+assert test -f "$AUTO_OUT/live-test-auto.md"
+assert test -f "$AUTO_OUT/summary.json"
+run grep -q 'What still needs Arav' "$AUTO_OUT/live-test-auto.md"
+if [ "$STATUS" -eq 0 ]; then ok; else bad "automation report missing manual split"; fi
+cleanup
+
 echo "python tools"
 run python3 -I -m unittest discover -s "$here" -p 'test_*.py'
 if [ "$STATUS" -eq 0 ]; then ok; else bad "python tool tests: $OUTPUT"; fi

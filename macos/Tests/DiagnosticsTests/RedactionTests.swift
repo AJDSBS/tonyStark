@@ -29,6 +29,11 @@ final class RedactionTests: XCTestCase {
         XCTAssertNil(Redactor.architecture("arm64e; uname -a"))
     }
 
+    func testMachineSpecificLiteralsUseTheKernelHostName() {
+        XCTAssertFalse(Redactor.hostName.isEmpty)
+        XCTAssertTrue(Redactor.machineSpecificLiterals.contains(NSUserName()))
+    }
+
     func testScrubRemovesMachineLiteralsAnywhereIgnoringCase() {
         let scrubbed = Redactor.scrub("path /Users/Alice/x and ALICE and host alices-mbp", removing: ["alice", "alices-mbp", "ab"])
         XCTAssertFalse(scrubbed.lowercased().contains("alice"))

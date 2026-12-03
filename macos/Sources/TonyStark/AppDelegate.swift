@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     private lazy var viewingAngle = ViewingAngleHUD(hud: hud, hologram: holo)
     private let debug = DebugTools()
     private let updates = UpdatesMenu()
-    private let diagnostics = DiagnosticsController()
+    let diagnostics = DiagnosticsController()
     let calibrationStore = CalibrationStore()
     let profileStore = ProfileStore()
     var interaction = InteractionProfile.standard
@@ -113,6 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     // MARK: Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let automationOptions = AutomationSmokeOptions.parse()
+        if automationOptions != nil { automationTrace("didFinishLaunching") }
         diagnostics.start()
         diagnostics.latency = { [weak self] in self?.debug.latency.snapshot() }
         diagnostics.displayCount = { [weak self] in self?.desktop.ids.count ?? 0 }
@@ -129,7 +131,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         hologramSettings = HologramSettingsStore().load()
         applyHologramSettings()
         pluginRegistry.grants = PluginGrantStore().load()
-        pluginRegistry.discover(in: Self.pluginsFolder)
+        if automationOptions != nil { automationTrace("before plugin discovery") }
+        let discoveryFolder = automationOptions?.pluginPath.map(URL.init(fileURLWithPath:)) ?? Self.pluginsFolder
+        pluginRegistry.discover(in: discoveryFolder)
+        if automationOptions != nil { automationTrace("before display loop") }
         engine.rendersCursorExternally = true
         hud.ringFollowsDisplayLoop = true
         displayLoop.onRefresh = { [weak self] now in self?.refreshCursor(at: now) }
@@ -138,7 +143,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         debug.report = { [weak self] message in self?.statusLabel.stringValue = message }
         debug.session = { [weak self] in self?.replaySession() }
         buildMenu()
+        if automationOptions != nil { automationTrace("before camera discovery") }
         devices = Camera.devices
+        if automationOptions != nil { automationTrace("after camera discovery") }
         cameraPicker.addItems(withTitles: devices.map(\.localizedName))
         if devices.isEmpty { cameraPicker.addItem(withTitle: "No camera found"); setup.startButton.isEnabled = false }
         displayPicker.addItems(withTitles: desktop.ids.map(desktop.displayName))
@@ -176,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         updateGuide()
         voiceMenu.start()
         if saved.isEmpty, !devices.isEmpty { beginGuidedSetup() } else { setup.show() }
+        if let automationOptions { automationTrace("scheduling report"); scheduleAutomationSmoke(automationOptions) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -166,8 +166,17 @@ final class LivenessTests: XCTestCase {
     }
 
     func testAFittedDetectorSeparatesItsTrainingClasses() {
-        let live = (0..<20).map { i in ReplayDetectorTraining.Sample(features: (0..<ReplayFeatures.count).map { Double(($0 + i) % 3) }, replay: false, id: "l\(i)") }
-        let replay = (0..<20).map { i in ReplayDetectorTraining.Sample(features: (0..<ReplayFeatures.count).map { Double(($0 + i) % 3) + ($0 == 10 ? -8 : 0) }, replay: true, id: "r\(i)") }
+        func sample(index: Int, replay isReplay: Bool) -> ReplayDetectorTraining.Sample {
+            var features: [Double] = []
+            for feature in 0..<ReplayFeatures.count {
+                var value = Double((feature + index) % 3)
+                if isReplay, feature == 10 { value -= 8 }
+                features.append(value)
+            }
+            return ReplayDetectorTraining.Sample(features: features, replay: isReplay, id: "\(isReplay ? "r" : "l")\(index)")
+        }
+        let live = (0..<20).map { sample(index: $0, replay: false) }
+        let replay = (0..<20).map { sample(index: $0, replay: true) }
         let detector = ReplayDetectorTraining.fit(live + replay, source: "test")
         XCTAssertLessThan(live.map { detector.probability($0.features) }.max()!, 0.5)
         XCTAssertGreaterThan(replay.map { detector.probability($0.features) }.min()!, 0.5)
