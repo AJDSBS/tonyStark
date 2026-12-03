@@ -60,6 +60,11 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 - Arav's first real launch crashed (fixed in `f824181`); he's about to pull, rebuild, and start the live test. **Expect more real-hardware bugs** — first contact with the real camera, screens, mic.
 - Known warning: `VideoFrameSource.swift:53` `tracks(withMediaType:)` deprecated → `loadTracks(withMediaType:)`.
 
+## CI
+- Keep `.github/workflows/macos.yml`: in addition to the Linux Swift tests and scorecards, it runs the macOS Swift tests with real tracker fixtures. `packaging.yml` checks the app bundle, signatures and disk image; it doesn't run those tests.
+- Both macOS CI jobs use GitHub's `xcode-27` runner with Xcode 27.2 explicitly selected and the macOS 27.2 SDK checked before building. The tag/manual release workflow is separate.
+- On `5c66bca`, GitHub Actions blocked all four jobs before any steps ran, citing failed account payments or a spending limit. All four passed when [Swift](https://github.com/AJDSBS/tonyStark/actions/runs/46173039618/attempts/2) and [Packaging](https://github.com/AJDSBS/tonyStark/actions/runs/46173039653/attempts/2) were rerun after the hold cleared.
+
 ## Known gaps (Phase 7 simulation, CPU only)
 - **Voice owner FRR 25.5% (target 3%) — weakest area.** Impostor FAR 0.17% (target 1%, met). Earlier: loudspeaker replay accepted ~61%; "Jarvis" misheard as "Jervis/Darvish" ~1/3 of the time.
 - Motion-to-cursor p50/p95 12/26 ms (gate ≤20/≤40). Gesture correctness 0.991. HUD angular error p50/p95 4.3%/14.5%. Packaging 149 checks, 0 failed.
@@ -128,5 +133,5 @@ Each result is **first-attempt FRR / modeled two-attempt FRR**, then raw imposto
 1. Support Arav's live test: fix whatever he reports, fast.
 2. Owner-voice FRR down to ≤3% without raising FAR.
 3. Unattended live-test automation lane; `--smoke` is available but not yet verified in a Mac live run.
-4. Decide whether `.github/workflows/macos.yml` stays (Arav hasn't answered; low priority). Consider pinning CI Xcode to match Arav's SDK so compiler-only failures show up in CI.
+4. CI Xcode pinned to 27.2 in both macOS jobs ([PR #11](https://github.com/AJDSBS/tonyStark/pull/11)); `.github/workflows/macos.yml` stays (it runs tests the packaging workflow does not).
 5. Developer ID signing + notarization + first DMG/appcast when he's ready to ship.
