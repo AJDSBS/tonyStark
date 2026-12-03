@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// The only way text gets into a diagnostics report. Every string field has a pattern it must
 /// match in full; anything else becomes nil, so a new kind of input is rejected until someone
