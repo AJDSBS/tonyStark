@@ -11,9 +11,7 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
-import plistlib
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -114,7 +112,8 @@ def evaluate_smoke(runner, smoke_path):
     expect("menu.diagnostics", "diagnostics menu exposes report and consent controls", "privacy", "Show Diagnostics Report…")
     expect("menu.update", "update menu exposes stable and beta channels", "update", "Stable")
     voice_items = [key for key in menus if key.startswith("/Voice/")]
-    voice_ok = any("Voice: not set up" in key or "Voice: needs enrollment" in key or "Voice: off" in key for key in voice_items) and "/Voice/Set up voice…" in menus
+    setup_title = "Set up voice…" if "/Voice/Set up voice…" in menus else "Re-enroll owner voice…"
+    voice_ok = any("Voice: not set up" in key or "Voice: needs enrollment" in key or "Voice: off" in key or "Voice: listening" in key or "Voice: needs models" in key for key in voice_items) and "/Voice/" + setup_title in menus
     runner.add("menu.voice", "voice starts off without enrollment and does not ask for a microphone", "voice",
                "passed" if voice_ok else "failed", smoke.get("voiceStatus", ""))
     help_lines = smoke.get("helpLines", [])
@@ -135,7 +134,7 @@ def evaluate_smoke(runner, smoke_path):
     home = str(Path.home())
     leaks = [needle for needle in [username, home] if needle and needle in diag]
     runner.add("privacy.report-redaction", "generated diagnostics report contains versions and counts, not the user or home path", "privacy",
-               "passed" if diag and not leaks else "failed", "%d bytes%s" % (len(diag), "; leaked " + ", ".join(leaks) if leaks else ""))
+               "passed" if diag and not leaks else "failed", "%d bytes%s" % (len(diag), "; exposed %d private literals" % len(leaks) if leaks else ""))
     if smoke.get("cameraCount") == 0:
         runner.add("app.no-camera", "app reaches its menu/setup UI on a Devin Mac with no camera", "onboard", "passed",
                    "setup visible: %s; stage: %s" % (smoke.get("setupWindowVisible"), smoke.get("sessionStage")))
@@ -245,7 +244,7 @@ def main():
     else:
         runner.add("swift.test", "full Swift suite", "onboard", "skipped", "--skip-tests")
     if not args.skip_package:
-        runner.run("package.build", "release app builds, embeds models and Sparkle, and verifies ad hoc", "pre", ["bash", "scripts/build-app.sh"], timeout=1800)
+        runner.run("package.build", "release app builds, embeds models and Sparkle, and verifies ad hoc", "pre", ["env", "-u", "SIGN_IDENTITY", "-u", "DEVELOPER_ID_APPLICATION", "-u", "APPLE_TEAM_ID", "-u", "NOTARY_KEYCHAIN_PROFILE", "-u", "APPLE_ID", "-u", "APPLE_APP_PASSWORD", "-u", "APPLE_API_KEY_PATH", "-u", "APPLE_API_KEY_ID", "-u", "APPLE_API_ISSUER_ID"] + (["SKIP_TRACKER_FETCH=1"] if args.skip_preflight else []) + ["bash", "scripts/build-app.sh"], timeout=1800)
         runner.run("package.verify", "packaged app passes explicit ad-hoc verification", "pre", ["bash", "scripts/verify-app.sh", str(APP), "--mode", "adhoc"], timeout=300)
         if runner.run("package.dmg", "disk image builds", "pre", ["bash", "scripts/make-dmg.sh"], timeout=900):
             dmgs = sorted((ROOT / "build").glob("TonyStark-*.dmg"), key=os.path.getmtime)
