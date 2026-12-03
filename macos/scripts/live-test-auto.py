@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 APP = ROOT / "build" / "Tony Stark.app"
 EXE = APP / "Contents" / "MacOS" / "TonyStark"
+SIGNING_ENV_UNSET = ["env", "-u", "SIGN_IDENTITY", "-u", "DEVELOPER_ID_APPLICATION", "-u", "APPLE_TEAM_ID", "-u", "NOTARY_KEYCHAIN_PROFILE", "-u", "APPLE_ID", "-u", "APPLE_APP_PASSWORD", "-u", "APPLE_API_KEY_PATH", "-u", "APPLE_API_KEY_ID", "-u", "APPLE_API_ISSUER_ID", "-u", "RELEASE"]
 
 SECTIONS = {
     "pre": ("Preflight: build and this Mac", "Release notarization/Gatekeeper on the exact DMG, visual timing overlay."),
@@ -244,12 +245,11 @@ def main():
     else:
         runner.add("swift.test", "full Swift suite", "onboard", "skipped", "--skip-tests")
     if not args.skip_package:
-        runner.run("package.build", "release app builds, embeds models and Sparkle, and verifies ad hoc", "pre", ["env", "-u", "SIGN_IDENTITY", "-u", "DEVELOPER_ID_APPLICATION", "-u", "APPLE_TEAM_ID", "-u", "NOTARY_KEYCHAIN_PROFILE", "-u", "APPLE_ID", "-u", "APPLE_APP_PASSWORD", "-u", "APPLE_API_KEY_PATH", "-u", "APPLE_API_KEY_ID", "-u", "APPLE_API_ISSUER_ID"] + (["SKIP_TRACKER_FETCH=1"] if args.skip_preflight else []) + ["bash", "scripts/build-app.sh"], timeout=1800)
+        runner.run("package.build", "release app builds, embeds models and Sparkle, and verifies ad hoc", "pre", SIGNING_ENV_UNSET + (["SKIP_TRACKER_FETCH=1"] if args.skip_preflight else []) + ["bash", "scripts/build-app.sh"], timeout=1800)
         runner.run("package.verify", "packaged app passes explicit ad-hoc verification", "pre", ["bash", "scripts/verify-app.sh", str(APP), "--mode", "adhoc"], timeout=300)
-        if runner.run("package.dmg", "disk image builds", "pre", ["bash", "scripts/make-dmg.sh"], timeout=900):
-            dmgs = sorted((ROOT / "build").glob("TonyStark-*.dmg"), key=os.path.getmtime)
-            if dmgs:
-                runner.run("package.dmg.verify", "disk image passes hdiutil verification", "pre", ["hdiutil", "verify", str(dmgs[-1])], timeout=300)
+        dmg = runner.artifacts / "TonyStark-live-test.dmg"
+        if runner.run("package.dmg", "disk image builds", "pre", SIGNING_ENV_UNSET + ["bash", "scripts/make-dmg.sh", str(APP), str(dmg)], timeout=900):
+            runner.run("package.dmg.verify", "disk image passes hdiutil verification", "pre", ["hdiutil", "verify", str(dmg)], timeout=300)
     else:
         runner.add("package.build", "release app package", "pre", "skipped", "--skip-package")
     if not args.skip_bench:
