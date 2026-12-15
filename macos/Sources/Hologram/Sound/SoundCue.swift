@@ -163,7 +163,7 @@ public struct SoundDesign {
             return confirmed == nil ? [] : [SoundRequest(confirmed == true ? .select : .sweep, pan: 0)]
         case .helpShown:
             return [SoundRequest(.radialOpen, pan: 0)]
-        case .helpHidden:
+        case .helpHidden, .voiceStatus:
             return []
         }
     }

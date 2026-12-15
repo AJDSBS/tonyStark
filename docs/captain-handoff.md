@@ -6,6 +6,7 @@ You are the **captain** for Tony Stark. Arav (GitHub aravhawk) now works with yo
 A complete, extremely smooth Jarvis-style control system for the Mac, as close to Tony Stark's as possible:
 - full gesture vocabulary (see `macos/docs/stark-gestures.md`)
 - one-time owner voice enrollment, so only the owner can command it by voice
+- gestures and voice as equal native inputs into one fused control system; neither is an add-on
 - works on any display, from a 10" notebook to a projector/TV
 - smoothness and best-in-class UX for every user are first-class, not polish
 - The old Merlin 1D visualizer is gone for good (inspiration only).
@@ -131,7 +132,8 @@ Each result is **first-attempt FRR / modeled two-attempt FRR**, then raw imposto
 
 ## Priorities
 1. Support Arav's live test: fix whatever he reports, fast.
-2. Owner-voice FRR down to ≤3% without raising FAR.
-3. Unattended live-test automation lane; `--smoke` is available but not yet verified in a Mac live run.
-4. CI Xcode pinned to 27.2 in both macOS jobs ([PR #11](https://github.com/AJDSBS/tonyStark/pull/11)); `.github/workflows/macos.yml` stays (it runs tests the packaging workflow does not).
-5. Developer ID signing + notarization + first DMG/appcast when he's ready to ship.
+2. Prove the unified gesture + voice path on real hardware: hand-targeted deictics, palm/fist confirmation, owner-only "hands off/on", shared plugin execution and holographic voice feedback.
+3. Owner-voice FRR down to ≤3% without raising FAR.
+4. Unattended live-test automation lane; `--smoke` is available but not yet verified in a Mac live run.
+5. CI Xcode pinned to 27.2 in both macOS jobs ([PR #11](https://github.com/AJDSBS/tonyStark/pull/11)); `.github/workflows/macos.yml` stays (it runs tests the packaging workflow does not).
+6. Developer ID signing + notarization + first DMG/appcast when he's ready to ship.

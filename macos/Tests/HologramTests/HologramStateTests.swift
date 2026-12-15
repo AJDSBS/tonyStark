@@ -23,6 +23,13 @@ final class HologramStateTests: XCTestCase {
         XCTAssertFalse(state.wantsMetrics)
     }
 
+    func testVoiceStatusToastsStayReadableLongerThanGestureLabels() {
+        var state = state()
+        state.handle(.voiceStatus("HEARD · CLOSE THIS"), at: 0)
+        XCTAssertTrue(state.scene(at: HologramState.toastDuration + 0.2).texts.contains { $0.string == "HEARD · CLOSE THIS" })
+        XCTAssertFalse(state.scene(at: HologramState.voiceToastDuration + 0.2).texts.contains { $0.string == "HEARD · CLOSE THIS" })
+    }
+
     func testTheRadialMenuOpensHighlightsConfirmsAndCloses() {
         var state = state()
         state.handle(.radialOpened(center: CGPoint(x: 700, y: 500), items: RadialMenuItem.defaults), at: 0)

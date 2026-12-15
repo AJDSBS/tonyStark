@@ -15,6 +15,8 @@ public final class AppComposition {
     public let registry: PluginRegistry
     public let pluginHost: PluginHost
     public let executor: PluginDispatchingExecutor
+    /// The voice pipeline's narrow executor protocol, backed by exactly the same dispatching executor as the hand.
+    public let voiceExecutor: VoiceCommandExecutorAdapter
     /// Held here because the engine does not own its presenter.
     public let presenter: IntentPresenter
     public let engine: IntentEngine
@@ -27,6 +29,7 @@ public final class AppComposition {
         registry = PluginRegistry()
         pluginHost = PluginHost(registry: registry, effects: effects)
         executor = PluginDispatchingExecutor(wrapping: commands, host: pluginHost)
+        voiceExecutor = VoiceCommandExecutorAdapter(executor)
         self.presenter = presenter
         engine = IntentEngine(context: context, executor: executor, presenter: presenter, layout: layout)
         session = AppSession(engine: engine, displays: displays, store: store, desktopSignature: desktopSignature)

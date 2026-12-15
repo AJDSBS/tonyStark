@@ -2,7 +2,7 @@
 
 Tony Stark runs on your Mac. This page says what the app handles, what it keeps, what can leave the machine and when, and how to remove all of it. Each claim below can be checked; the last section shows how.
 
-Parts of this page describe features that ship in later phases (voice, face tracking). They are marked **(planned)** until they are in a release. The rule for them is the same as for everything else: on this Mac only.
+Voice and face presence are local features of the app. The rule for them is the same as for everything else: on this Mac only.
 
 ## What the app processes
 
@@ -13,7 +13,7 @@ Parts of this page describe features that ship in later phases (voice, face trac
 | Microphone audio | Processed on this Mac for the wake word and your commands, only after you set up voice. | No audio is recorded. |
 | Voice template | A numeric voice print so only you can give voice commands. | Yes, in this Mac's Keychain only. Delete it with **Voice → Delete my voice print** or the steps below. |
 | Transcripts of commands | Used to run the command. | No. |
-| Face landmarks **(planned)** | Used on this Mac to estimate where you sit relative to the screen. | No. |
+| Face landmarks | Used on this Mac for voice presence/liveness and to estimate where you sit relative to the screen. | No. |
 | Calibration, gesture profile, settings | Make aiming and gestures fit you. | Yes, in the app's preferences. |
 
 Nothing here is sent to a server. The app contains no analytics, no advertising identifiers, and no account system.
@@ -54,7 +54,7 @@ Sending is a separate choice. **Send Reports to My Server…** lets you enter an
 
 | Permission | Why |
 | --- | --- |
-| Camera | To see your hands (and, **planned**, your position). |
+| Camera | To see your hands and, for voice presence/pointing, your face position. |
 | Accessibility | To move the pointer, click, scroll and move windows. |
 | Microphone | For the wake word and voice commands. Asked only when you set up voice. |
 | Speech Recognition | Not requested: Whisper recognizes speech inside the app, on this Mac. |

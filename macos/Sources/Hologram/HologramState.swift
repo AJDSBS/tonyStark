@@ -39,7 +39,7 @@ public struct HologramState {
     private var radial: Radial?
     private var card: WindowPreviewCard?
     private var readout: Readout?
-    private var toast: (text: String, start: Double)?
+    private var toast: (text: String, start: Double, duration: Double)?
     private var prompt: (text: String, start: Double)?
     private var help: (lines: [String], start: Double)?
     private var pulses: [Pulse] = []
@@ -48,6 +48,8 @@ public struct HologramState {
     public static let openDuration = 0.18
     public static let closeDuration = 0.15
     public static let toastDuration = 1.1
+    /// Voice feedback carries a transcript or a reason, so it stays readable longer than a gesture label.
+    public static let voiceToastDuration = 2.4
     public static let promptDuration = 12.0
     public static let helpDuration = 15.0
     public static let pulseDuration = 0.5
@@ -66,7 +68,7 @@ public struct HologramState {
         switch event {
         case .recognized(let id):
             let name = GestureGrammar.entries.first { $0.id == id }?.name ?? (id == "radialMenu" ? "Radial menu" : id)
-            toast = (name.uppercased(), time)
+            toast = (name.uppercased(), time, Self.toastDuration)
         case .radialOpened(let center, let items):
             radial = Radial(center: center, items: items, openedAt: time, highlighted: nil,
                             levels: [Double](repeating: 0, count: items.count), confirmed: nil, closedAt: nil, lastUpdate: time)
@@ -104,11 +106,13 @@ public struct HologramState {
             prompt = (text, time)
         case .confirmationEnded(let confirmed):
             prompt = nil
-            if let confirmed { toast = (confirmed ? "CONFIRMED" : "CANCELLED", time) }
+            if let confirmed { toast = (confirmed ? "CONFIRMED" : "CANCELLED", time, Self.toastDuration) }
         case .helpShown(let lines):
             help = (lines, time)
         case .helpHidden:
             help = nil
+        case .voiceStatus(let text):
+            toast = (text, time, Self.voiceToastDuration)
         case .spaceSwiped(let direction):
             pulses.append(Pulse(kind: .space(direction), center: mainRect.center, start: time))
         }
@@ -150,7 +154,7 @@ public struct HologramState {
         card?.advance(to: time)
         if card?.isFinished == true { card = nil }
         if let finished = readout?.endedAt, time - finished >= 0.3 { readout = nil }
-        if let shown = toast, time - shown.start >= Self.toastDuration { toast = nil }
+        if let shown = toast, time - shown.start >= shown.duration { toast = nil }
         if let asked = prompt, time - asked.start >= Self.promptDuration { prompt = nil }
         if let shown = help, time - shown.start >= Self.helpDuration { help = nil }
         pulses.removeAll { time - $0.start >= Self.pulseDuration }
@@ -278,7 +282,7 @@ public struct HologramState {
     private func addToast(to scene: inout HologramScene, at time: Double) {
         guard let toast else { return }
         let t = time - toast.start
-        let visibility = smoothstep(t / 0.15) * (1 - smoothstep((t - (Self.toastDuration - 0.3)) / 0.3))
+        let visibility = smoothstep(t / 0.15) * (1 - smoothstep((t - (toast.duration - 0.3)) / 0.3))
         guard visibility > 0 else { return }
         let rect = mainRect
         let position = CGPoint(x: rect.midX, y: rect.minY + sizer.points(design.toastOffset))

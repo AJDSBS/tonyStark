@@ -111,6 +111,7 @@ final class ChpRoom {
             var hands = extraHands
             if let pose { hands.insert(ChpHand.hand(pose, at: center, size: size, intrinsics: intrinsics), at: 0) }
             rig.feed(HandFrame(source: "sim", time: nextFrame, aspectRatio: 1, hands: hands))
+            if let cursor = rig.engine.cursor(at: voice.now) { voice.pointing.recordHand(cursor, at: voice.now) }
             nextFrame += 1.0 / 30
         }
     }

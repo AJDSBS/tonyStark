@@ -7,7 +7,8 @@ while their face is in view. Everything runs on the Mac; no audio leaves it.
 
 ```
 microphone (AVAudioEngine, 16 kHz) → VAD → wake word → command transcript → speaker check
-   → face presence over the whole utterance → grammar → risk tier → confirm gesture? → execute → spoken reply
+   → face presence over the whole utterance → grammar + hand pointing → risk tier → confirm gesture?
+   → the same command executor gestures use → spoken reply + holographic feedback
 ```
 
 | Stage | Type | Notes |
@@ -19,13 +20,14 @@ microphone (AVAudioEngine, 16 kHz) → VAD → wake word → command transcript 
 | Presence | `FacePresenceProviding` (Perception/FacePresence.swift) | A confident, fresh face reading at every 0.25 s from 0.25 s before the utterance to 0.3 s after it |
 | Authorisation | `CommandAuthorizer` | The only gate to the executor, the optional LLM included. Strict by default: no face or no camera, nothing runs |
 | Grammar | `CommandGrammar` | Rule table with synonyms, fillers, numbers, app names and deictic slots; ambiguous readings are asked about, not guessed |
-| Pointing | `DeicticResolver` | "this"/"there" resolve to where the pointer rested around the moment the word was said |
-| Confirmation | `ConfirmationSource` | Risky commands (close, quit, delete, send) wait 7 s for the confirm gesture |
+| Pointing | `DeicticResolver` | "this"/"there" resolve to where the pointer rested around the moment the word was said. Hand-driven cursor samples win over mouse samples when both exist; the mouse is the fallback |
+| Confirmation | `ConfirmationSource` | Risky commands (close, quit, delete, send, plugins) wait 7 s for the confirm gesture: open palm yes, fist no |
+| Control surface | `VoiceControlAction` | Owner-only "hands off", "hands on" and "show commands" act on the gesture control surface rather than the computer |
 
 Risk tiers, from `RiskTable`: **safe** (media, volume, scroll, Mission Control, show desktop),
-**standard** (apps, tabs, windows, editing shortcuts, clicks), **risky** (close window or tab,
-quit app, delete, send). Guests, in an owner-started guest session, get safe commands only by
-default and never risky ones.
+**standard** (apps, tabs, windows, editing shortcuts, clicks, dismiss, Spaces, zoom, rotate), **risky**
+(close window or tab, quit app, delete, send, plugin commands). Guests, in an owner-started guest session,
+get safe commands only by default and never risky ones.
 
 ## Enrollment
 
@@ -36,9 +38,10 @@ threshold, never audio) goes to the Keychain, this device only.
 
 ## In the app
 
-The **Voice** menu in the menu bar (`TonyStark/VoiceMenu.swift`) is the only way in. Its first
-line is the status: not set up, needs models, needs enrollment, microphone denied, loading,
-listening, or listening but paused because the camera is off or no face is seen.
+The **Voice** menu in the menu bar (`TonyStark/VoiceMenu.swift`) and **Set up owner voice…** in the
+controller/Setup menu are the ways in. The menu's first line is the status: not set up, needs models,
+needs enrollment, microphone denied, loading, listening, or listening but paused because the camera is
+off or no face is seen.
 
 - **Set up voice…** (**Re-enroll owner voice…** once enrolled) opens `VoiceSetupWindow`:
   1. Models. Whisper is downloaded only when the owner presses Download, with a progress bar,
@@ -63,14 +66,31 @@ listening, or listening but paused because the camera is off or no face is seen.
 At launch, voice starts only if an owner is enrolled and listening was left on. Otherwise
 nothing asks for a permission and nothing touches the network.
 
-**Confirm gesture: keyboard stand-in.** The gesture engine does not call
-`confirmation.respond` yet. Until it does, while a risky command waits (7 s), Return confirms
-and Esc declines from any app. The two keys are registered as global hot keys only for that
-wait, so the key press is not passed on to the frontmost app, and they are released before the
-command runs (a confirmed "send" presses Return itself). The two menu items do the same.
+**Confirm gesture.** While a risky command waits (7 s), the camera pipeline consumes the answer as a
+gesture rather than as a click: hold an open palm to confirm or a fist to decline. Return confirms and
+Esc declines from any app as the accessible alternative. The two keys are registered as global hot keys
+only for that wait, so the key press is not passed on to the frontmost app, and they are released before
+the command runs (a confirmed "send" presses Return itself). The two menu items do the same.
 
 The HUD status line shows each result: "Heard: …", "Not the owner's voice", "Face not seen",
-"Needs confirm", "Done", plus what Jarvis said aloud.
+"Needs confirm", "Done", plus what Jarvis said aloud. Wake, heard text, control-surface results and
+refusals also become `HologramEvent.voiceStatus` toasts, so voice uses the same visual feedback surface
+as gestures instead of living only in a menu.
+
+## Unified input behavior
+
+- Voice commands resolve to the shared `Command` vocabulary and the app passes them through
+  `VoiceCommandExecutorAdapter` into the same plugin-dispatching executor the hand-driven radial menu uses.
+  This is deliberate: a spoken plugin phrase cannot fall through to the desktop executor as an unsupported
+  command.
+- Direct shared desktop verbs include scroll, click, Mission Control, dismiss, previous/next Space,
+  zoom in/out and rotate left/right, beside the spoken app/media/editing/window grammar.
+- "Hands off" and "hands on" are meta requests, not ordinary commands. They remain owner-only even in a
+  guest session. In the camera-off compatibility mode, help and pausing follow safe-command presence policy;
+  re-arming a control input remains a standard owner decision. Resuming still runs the normal
+  camera/calibration/Accessibility readiness checks and reports the real failure aloud.
+- A guest may use safe computer commands only inside an owner-granted guest session; a guest can never pause,
+  resume or reconfigure the owner's gesture control surface.
 
 ## Measuring it
 

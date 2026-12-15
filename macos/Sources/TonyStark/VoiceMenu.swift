@@ -5,8 +5,8 @@ import Intent
 import Voice
 import VoiceMac
 
-/// The Voice menu, the voice lines on the HUD status label, and the stand-in for the confirm
-/// gesture. Voice stays off at launch unless an owner is enrolled and listening was left on;
+/// The Voice menu, the voice lines on the HUD status label, and the keyboard alternative to the
+/// confirm gesture. Voice stays off at launch unless an owner is enrolled and listening was left on;
 /// nothing here asks for a permission or uses the network until the owner picks a menu item.
 ///
 /// Confirm: while a risky command waits, an open palm confirms and a fist declines (the gesture engine
@@ -120,7 +120,10 @@ final class VoiceMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func openSetup() {
+    @objc private func openSetup() { showSetup() }
+
+    /// Opens owner-voice enrollment or re-enrollment; the setup window and the Voice menu share this entry point.
+    func showSetup() {
         let window = setupWindow ?? VoiceSetupWindow(voice: voice)
         window.onClose = { [weak self] in self?.resume() }
         setupWindow = window
@@ -202,6 +205,16 @@ final class VoiceMenu: NSObject, NSMenuDelegate {
             return
         case .executed(_, .done): text = "Done: “\(heard)”"
         case .executed(_, .failed(let reason)): text = "Could not do “\(heard)”: \(reason)"
+        case .control(let action, let outcome):
+            if case .failed(let reason) = outcome {
+                text = reason
+            } else {
+                switch action {
+                case .pauseGestures: text = "Gesture control is paused. Voice is still listening."
+                case .resumeGestures: text = "Gesture control is back on."
+                case .showHelp: text = "Gesture and voice help is on screen."
+                }
+            }
         case .rejected(let reason): text = describe(reason)
         case .said(let reply):
             let label = status()
@@ -229,6 +242,32 @@ final class VoiceMenu: NSObject, NSMenuDelegate {
         case .declined: return "Declined."
         case .confirmationTimedOut: return "No confirmation within 7 seconds, so it was cancelled."
         case .noTranscript: return "Didn't catch that."
+        }
+    }
+}
+
+/// Voice control of the rest of the control surface. These stay owner-only in `VoicePipeline`; this is only
+/// the action after authorization. Pausing affects the hand channel, never voice itself, so the owner can
+/// always turn control back on by speaking.
+extension AppDelegate {
+    func performVoiceControl(_ action: VoiceControlAction) -> CommandOutcome {
+        switch action {
+        case .pauseGestures:
+            pause()
+            return .done
+        case .resumeGestures:
+            guard !live else { return .done }
+            setup.liveToggle.state = .on
+            changeLive()
+            guard live else {
+                let reason = statusLabel.stringValue
+                return .failed(reason.isEmpty ? "Gesture control is not ready yet." : reason)
+            }
+            return .done
+        case .showHelp:
+            if holo.isEnabled { composition.presenter.hologram(.helpShown(helpLines)) }
+            else { showHelp() }
+            return .done
         }
     }
 }

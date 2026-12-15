@@ -56,7 +56,7 @@ targets += [
     .target(name: "HologramUI", dependencies: ["Diagnostics", "Hologram", "Intent", "Perception", "Spatial"]),
     .testTarget(name: "HologramUITests", dependencies: ["HologramUI", "Hologram", "Intent"]),
     .target(name: "VoiceMac", dependencies: [
-        "Actions", "Diagnostics", "Intent", "Perception", "Voice", .product(name: "WhisperKit", package: "WhisperKit")
+        "Diagnostics", "Intent", "Perception", "Voice", .product(name: "WhisperKit", package: "WhisperKit")
     ]),
     .executableTarget(name: "TonyStark", dependencies: [
         "Actions", "AppCore", "Diagnostics", "Gestures", "HUD", "HologramUI", "Hologram", "Intent", "Onboarding", "Perception", "Plugins", "Settings", "Spatial", "Updates", "Voice", "VoiceMac",

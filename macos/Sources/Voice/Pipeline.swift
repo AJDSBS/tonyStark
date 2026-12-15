@@ -3,9 +3,20 @@ import Foundation
 import Intent
 import Perception
 
-/// Performs a command that passed every check. The app adapts its Actions executor.
+/// Performs a command that passed every check. The app adapts the same `CommandExecutor` gestures use.
 public protocol VoiceCommandExecutor: AnyObject {
     func perform(_ command: Command) -> CommandOutcome
+}
+
+/// Adapts the executor every input shares to the voice pipeline's narrow protocol. The app uses this so
+/// a spoken plugin command takes exactly the same dispatch path as the radial menu, rather than falling
+/// through to the desktop executor as an unknown command.
+public final class VoiceCommandExecutorAdapter: VoiceCommandExecutor {
+    private let base: CommandExecutor
+
+    public init(_ base: CommandExecutor) { self.base = base }
+
+    public func perform(_ command: Command) -> CommandOutcome { base.perform(command) }
 }
 
 public enum VoiceState: Equatable {
@@ -68,6 +79,14 @@ public enum VoiceRejection: Equatable, Sendable {
     case noTranscript
 }
 
+/// A first-class control-surface request voice may make after the owner check: the hand channel,
+/// not the computer itself. The app performs it; the pipeline only decides who may ask.
+public enum VoiceControlAction: Equatable, Sendable {
+    case pauseGestures
+    case resumeGestures
+    case showHelp
+}
+
 /// Everything the pipeline decides, in order, for logs, the HUD and the bench.
 public enum VoiceEvent: Equatable {
     case wake(WakeDetection)
@@ -87,7 +106,10 @@ public enum VoiceEvent: Equatable {
     case templateAdapted(SpeakerTemplate)
     /// The voice print checked was the weighted mean of this many utterances (the "say that again?" retry and the first try).
     case speakerAveraged(utterances: Int)
+    /// A control-surface request (pause/resume gestures, show help) and what the app did with it.
+    case control(VoiceControlAction, CommandOutcome)
 }
+
 
 /// Latency samples, in seconds: wake word to final transcript, and end of speech to the
 /// command being handed to the executor (the number the 400 ms target is about).
@@ -152,6 +174,11 @@ public final class VoicePipeline {
     public var date: () -> Date = Date.init
     /// How long after "say that again?" the first try still counts towards the retry's voice print.
     public var averagingWindow = 12.0
+    /// Performs owner-only requests about the control surface. The app wires this to pause/resume
+    /// hand control and show unified help; nil means this pipeline cannot do those things.
+    public var controlSurface: ((VoiceControlAction) -> CommandOutcome)?
+    /// Receives short voice statuses for the holographic HUD, the same surface gesture feedback uses.
+    public var onHologram: ((HologramEvent) -> Void)?
 
     private let wake: WakeWordDetector
     private let transcriber: SpeechTranscriber
@@ -305,6 +332,7 @@ public final class VoicePipeline {
             emit(.rejected(.cancelled))
         }
         emit(.wake(detection))
+        hologram("JARVIS · LISTENING")
         repeatAsked = false
         previousAttempt = nil
         generation += 1
@@ -547,6 +575,7 @@ public final class VoicePipeline {
     private func decide(_ u: Utterance) {
         decisionStartedAt = clock()
         let text = u.words.map(\.text).joined(separator: " ")
+        if !text.isEmpty { hologram("HEARD · " + Self.shortened(text)) }
         let route = grammar.route(text)
         emit(.routed(route))
         let speaker = identify(u)
@@ -641,11 +670,17 @@ public final class VoicePipeline {
 
     private func handleMeta(_ meta: MetaIntent, speaker: Speaker, utterance u: Utterance, end: Double) {
         if meta == .cancel { return reject(.cancelled, say: "Cancelled.", at: clock()) }
+        // Control-surface help and pausing are not computer commands. In the camera-off compatibility
+        // mode they follow safe commands; resuming a control input and guest sessions stay standard owner decisions.
+        let tier: RiskTier = meta == .pauseGestures || meta == .showHelp ? .safe : .standard
         let decision = PresenceCheck.evaluate(authorizer.presence, provider: presence, camera: camera(), start: u.start, end: end,
-                                              now: clock(), tier: .standard)
+                                              now: clock(), tier: tier)
         emit(.presence(decision))
-        guard case .allowed = authorizer.authorizeMeta(speaker: speaker, presence: decision, liveness: checkLiveness(u, end: end).0) else {
-            return reject(.denied(.ownerOnly), say: nil, at: clock())
+        switch authorizer.authorizeMeta(speaker: speaker, presence: decision, liveness: checkLiveness(u, end: end).0) {
+        case .allowed:
+            break
+        case .denied(let reason):
+            return reject(.denied(reason), say: nil, at: clock())
         }
         switch meta {
         case .startGuestSession(let seconds):
@@ -654,10 +689,32 @@ public final class VoicePipeline {
         case .endGuestSession:
             endGuestSession()
             say("Guest mode is off.")
+        case .pauseGestures:
+            performControl(.pauseGestures, success: "Gesture control is paused. Voice is still listening.")
+        case .resumeGestures:
+            performControl(.resumeGestures, success: "Gesture control is back on.")
+        case .showHelp:
+            performControl(.showHelp, success: "Gesture and voice help is on screen.")
         case .cancel:
             break
         }
         reset()
+    }
+
+    /// Runs a control-surface request and reports the result as the command's answer. These are meta
+    /// requests rather than ordinary commands because even pausing the hand channel is owner-only:
+    /// a guest must not be able to silence or re-arm the owner's other input.
+    private func performControl(_ action: VoiceControlAction, success: String) {
+        let outcome = controlSurface?(action) ?? .failed("The gesture control surface is not connected.")
+        emit(.control(action, outcome))
+        switch outcome {
+        case .done, .ignored:
+            hologram(success)
+            say(success)
+        case .failed(let reason):
+            hologram("CONTROL · " + reason)
+            say(reason)
+        }
     }
 
     private func run(_ command: Command, speechEnd: Double?, acknowledge: Bool = false) {
@@ -671,15 +728,47 @@ public final class VoicePipeline {
         }
         emit(.executed(command, outcome))
         reset()
-        if case .failed(let reason) = outcome { say(reason) }
-        else if acknowledge || acknowledgesCommands { say("Done.") }
+        if case .failed(let reason) = outcome {
+            hologram("FAILED · " + Self.shortened(reason))
+            say(reason)
+        } else {
+            hologram("DONE")
+            if acknowledge || acknowledgesCommands { say("Done.") }
+        }
     }
 
     private func reject(_ reason: VoiceRejection, say text: String?, at time: Double) {
         if case .confirming = state { confirmation.end() }
         emit(.rejected(reason))
+        hologram(Self.hologramText(for: reason))
         reset()
         if let text { say(text) }
+    }
+
+    private func hologram(_ text: String) {
+        onHologram?(.voiceStatus(text.uppercased()))
+    }
+
+    private static func shortened(_ text: String, limit: Int = 56) -> String {
+        text.count <= limit ? text : String(text.prefix(limit - 1)) + "…"
+    }
+
+    private static func hologramText(for reason: VoiceRejection) -> String {
+        switch reason {
+        case .denied(.notOwner), .denied(.ownerOnly): return "NOT THE OWNER'S VOICE"
+        case .denied(.noOwnerEnrolled): return "OWNER VOICE NOT SET UP"
+        case .denied(.guestNotPermitted): return "GUESTS CAN'T DO THAT"
+        case .denied(.noFace): return "FACE NOT SEEN"
+        case .denied(.cameraUnavailable): return "CAMERA OFF"
+        case .unrecognized: return "NOT A COMMAND I KNOW"
+        case .ambiguous: return "WHICH ONE?"
+        case .unresolvedPointing: return "POINT AT WHAT YOU MEAN"
+        case .askedToRepeat: return "SAY THAT AGAIN"
+        case .cancelled: return "CANCELLED"
+        case .declined: return "DECLINED"
+        case .confirmationTimedOut: return "NO CONFIRMATION"
+        case .noTranscript: return "DIDN'T CATCH THAT"
+        }
     }
 
     private func reset() {

@@ -72,7 +72,7 @@ The order puts what is cheapest and most informative first, and the section that
 | 6 | `access` Accessibility menu and lighting | 6 | full | Steady the cursor, hold time, dwell, one-handed mode, reduce motion, persistence, dim and backlit rooms. **Needs Phase 2.** |
 | 7 | `face` Face tracking and viewing-angle HUD | 8 | full | HUD scales with distance, iris depth at 0.5 to 2 m, glasses, face lost, CPU cost, and the physical display sizes macOS reports. **Needs Phase 4.** |
 | 8 | `spatial` Screen model, ray pointing, air trackpad | 18 | full | "Where are your screens" for a laptop and monitor, chair moves, TV and projector, mode switch without a jump, hysteresis, a knocked webcam and the recalibration hint, the aim check, the pointing choice, multi-monitor. **Needs Phase 4.** |
-| 9 | `voice` Voice: Jarvis, owner lock, guests | 30 | full | Microphone prompt, enrollment, wake word, near-miss words, chatter, face presence, owner and impostor rates, replay, guest, risky commands answered with the confirm gesture, "move this window there", latency, power. **Needs Phase 3.** |
+| 9 | `voice` Voice: Jarvis, owner lock, guests | 30 | full | Microphone prompt, enrollment, wake word, near-miss words, chatter, face presence, owner and impostor rates, replay, guest, risky commands answered with the confirm gesture, hand-targeted deictics, "hands off/on", unified help, latency, power. **Needs Phase 3.** |
 | 10 | `help` Help, radial menu and plugins | 6 | full | The Help window, the radial menu's Help and plugin wedges, a plugin allowed and run from the radial menu and by voice. |
 | 11 | `privacy` Privacy and diagnostics | 6 | core | No network connections, the report shows only numbers, a forced crash is recorded, nothing is sent. |
 | 12 | `update` Updates and permission continuity | 10 | core | Sparkle old-to-new, grants survive, same designated requirement, voice enrollment survives, the second-launch automatic-check question. |
@@ -125,14 +125,15 @@ The steps use the names in the phase branches: the **Accessibility** menu with *
 | Aim check | Setup → Check my aim |
 | Spatial or four-point pointing | Setup → Pointing; the old four-target calibration is Setup → Four-target calibration (fallback)… |
 | Confirm gesture for risky voice commands | An open palm held 0.6 s confirms, a fist held 0.45 s declines; Return and Esc still work (Voice menu) |
-| Gesture, voice and plugin help | Help → Gestures, voice and plugins, and the Help wedge of the radial menu |
+| Gesture, voice and plugin help | Help → Gestures, voice and plugins, the Help wedge of the radial menu, or "Jarvis, show commands" |
+| Voice control of the hand surface | "Jarvis, hands off" pauses gesture control; "Jarvis, hands on" resumes it after the normal readiness checks |
 | Plugin commands | Radial menu wedges, and voice phrases such as "say hello" once the plugin's permission is allowed |
 
 When a phase lands under a different menu or step name, update `macos/scripts/live-test.steps`; the format is documented at the top of that file (including the `C` records that place the calibration re-checks), and a test checks that every record is well formed, that no step is a placeholder, and that `update` stays last.
 
 ## What only this session can prove about the wiring
 
-The headless test (`AppPathEndToEndTests`) drives the same `AppComposition` the app builds with simulated sensors: onboarding, "where are your screens", ray pointing, a palm click and a voice confirm answered by hand. It cannot tell you that the AppKit windows draw and take clicks, that the camera reaches the session at the right rate, that the Mac's real display sizes and the camera's field of view calibrate well, that the face and hand trackers agree on timing, or that the palm and fist hold times feel right with a real hand. Those are the steps in `onboard`, `spatial`, `voice.risky` and `help`.
+The headless tests (`AppPathEndToEndTests` and `VoiceGestureFusionTests`) drive the same `AppComposition` the app builds with simulated sensors: onboarding, "where are your screens", ray pointing, a palm click, a voice confirm answered by hand, and a spoken "this" resolving to the hand-driven cursor ahead of the mouse. They cannot tell you that the AppKit windows draw and take clicks, that the camera reaches the session at the right rate, that the Mac's real display sizes and the camera's field of view calibrate well, that the face and hand trackers agree on timing, that "hands off/on" feels right as a control-surface command, or that the palm and fist hold times feel right with a real hand. Those are the steps in `onboard`, `spatial`, `voice.risky`, `voice.handtarget`, `voice.controlsurface` and `help`.
 
 ## Things this session cannot decide for you
 

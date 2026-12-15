@@ -29,6 +29,7 @@ struct GuideState {
     var cameraReady: Bool
     var previewConfirmed: Bool
     var cameraProblem: String
+    var voiceStatus: String
 }
 
 /// The controller window: camera and display pickers, the setup guide card, preview,
@@ -51,6 +52,7 @@ final class SetupWindow {
     private let guideDetail = NSTextField(wrappingLabelWithString: "")
     private let guideFeedback = NSTextField(wrappingLabelWithString: "")
     private let guideProgress = NSProgressIndicator()
+    private let voiceLabel = NSTextField(wrappingLabelWithString: "")
     private let backButton = NSButton(title: "Previous target", target: nil, action: nil)
     private let cancelButton = NSButton(title: "Cancel setup", target: nil, action: nil)
     private var statusLabel: NSTextField { hud.statusLabel }
@@ -83,7 +85,7 @@ final class SetupWindow {
         NSButton(title: title, target: actions, action: action)
     }
     private func buildWindow() {
-        window.title = "Tony Stark · Mac Gesture Control"
+        window.title = "Tony Stark · Mac Control"
         window.minSize = NSSize(width: 730, height: 600)
         window.isReleasedWhenClosed = false
         window.center()
@@ -104,8 +106,8 @@ final class SetupWindow {
             stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 22),
             stack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24)
         ])
-        stack.addArrangedSubview(text("Let’s set up your gestures", size: 24, bold: true))
-        stack.addArrangedSubview(text("Camera → four targets → practice → Mac control. Start with your laptop screen."))
+        stack.addArrangedSubview(text("Let’s set up your hands and voice", size: 24, bold: true))
+        stack.addArrangedSubview(text("Camera → four targets → practice → Mac control, with owner voice as a second native control surface. Start with your laptop screen."))
         cameraPicker.target = actions; cameraPicker.action = #selector(AppDelegate.cameraChanged)
         displayPicker.target = actions; displayPicker.action = #selector(AppDelegate.displayChanged)
         startButton.target = actions; startButton.action = #selector(AppDelegate.toggleCamera)
@@ -119,6 +121,8 @@ final class SetupWindow {
         stack.addArrangedSubview(closeTabStatus)
         liveToggle.target = actions; liveToggle.action = #selector(AppDelegate.changeLive)
         stack.addArrangedSubview(NSStackView(views: [liveToggle, button("Pause / Esc", #selector(AppDelegate.pause))]))
+        voiceLabel.widthAnchor.constraint(equalToConstant: 520).isActive = true
+        stack.addArrangedSubview(NSStackView(views: [button("Set up owner voice…", #selector(AppDelegate.showVoiceSetup)), voiceLabel]))
         stack.addArrangedSubview(NSStackView(views: [button("Open Accessibility settings…", #selector(AppDelegate.requestAccessibility)),
                                                    button("Show this app in Finder", #selector(AppDelegate.revealApp))]))
         stack.addArrangedSubview(permissionLabel)
@@ -128,7 +132,7 @@ final class SetupWindow {
         stack.addArrangedSubview(text("Three-finger pinch: thumb + index + middle. Pinch sensitivity (higher is easier):"))
         sensitivity.widthAnchor.constraint(equalToConstant: 340).isActive = true
         stack.addArrangedSubview(sensitivity)
-        let instructions = text("Point toward a calibrated screen to arm the pointer.\nClick: Aim at a window, then open your palm. Close that palm into a fist to minimize the selected window.\nScroll: Aim inside a page. Hold up your index and middle fingers, then move your hand up or down.\nClose tab: Select your browser window, show both open palms until CLOSE BOTH HANDS appears, then make two fists. Repeat palms → fists within three seconds to close that same window. The controller remembers the browser window you last selected.\nMission Control: Clap twice quickly with both hands visible to the camera. Separate your hands between claps; after the first, the status says CLAP ONCE MORE. You can also make two fists, then open both hands, or make one fist and hold your palm open for about a second.\nDrag: Aim at a window, pinch thumb + index + middle, then move your hand. Release to drop.\nEsc or Pause stops live control. Losing the hand disarms. A second camera can be assigned to the monitor.")
+        let instructions = text("Point toward a calibrated screen to arm the pointer.\nClick: Aim at a window, then open your palm. Close that palm into a fist to minimize the selected window.\nScroll: Aim inside a page. Hold up your index and middle fingers, then move your hand up or down.\nClose tab: Select your browser window, show both open palms until CLOSE BOTH HANDS appears, then make two fists. Repeat palms → fists within three seconds to close that same window. The controller remembers the browser window you last selected.\nMission Control: Clap twice quickly with both hands visible to the camera. Separate your hands between claps; after the first, the status says CLAP ONCE MORE. You can also make two fists, then open both hands, or make one fist and hold your palm open for about a second.\nDrag: Aim at a window, pinch thumb + index + middle, then move your hand. Release to drop.\nVoice: after owner enrollment, say “Jarvis, …”. Point with your hand and say “close this” or “put that there”; the voice target is the hand-driven cursor. Risky commands are confirmed with an open palm or cancelled with a fist. “Hands off” pauses gesture control and “hands on” resumes it while voice keeps listening.\nEsc or Pause stops live control. Losing the hand disarms. A second camera can be assigned to the monitor.")
         stack.addArrangedSubview(instructions)
         stack.addArrangedSubview(statusLabel)
         // Explicit widths let wrapping labels lay out consistently in AppKit stack views.
@@ -172,6 +176,7 @@ final class SetupWindow {
 
 
     func update(_ state: GuideState) {
+        voiceLabel.stringValue = state.voiceStatus
         let now = ProcessInfo.processInfo.systemUptime
         let seen = now - state.poseSeenAt < 0.3 ? state.poseSeen : nil
         backButton.isHidden = !state.calibrating; cancelButton.isHidden = !state.calibrating
@@ -244,12 +249,12 @@ final class SetupWindow {
             captureButton.title = "Open Accessibility settings…"
         } else if !state.live {
             guideTitle.stringValue = "Step 4 of 4 · Ready to test on your Mac"
-            guideDetail.stringValue = "Enable control, then hold a point to arm. Aim inside a normal window; pinch thumb + index + middle together and move your hand. Open the pinch to drop. Press Esc at any time to pause."
+            guideDetail.stringValue = "Enable control, then hold a point to arm. Aim inside a normal window; pinch thumb + index + middle together and move your hand. Open the pinch to drop. Press Esc at any time to pause. When you are ready, use Set up owner voice below so voice becomes a second native control surface."
             guideFeedback.stringValue = "Hold your aim steady for two seconds to keep the target in place. Open your palm to click; close it to minimize. Return to a clear pointing pose for a moment to aim again."
             captureButton.title = "Enable live Mac control"
         } else {
             guideTitle.stringValue = "You’re ready · Live Mac control"
-            guideDetail.stringValue = "Point → palm clicks. Close that palm to minimize. Raise two fingers and move your hand vertically to scroll. Two palms → two fists closes the active browser tab; repeat within three seconds to close the same window. Clap twice quickly, separating your hands between claps, to open Mission Control. Two fists → two palms also works. Pinch three fingers to drag. Esc pauses control."
+            guideDetail.stringValue = "Point → palm clicks. Close that palm to minimize. Raise two fingers and move your hand vertically to scroll. Two palms → two fists closes the active browser tab; repeat within three seconds to close the same window. Clap twice quickly, separating your hands between claps, to open Mission Control. Two fists → two palms also works. Pinch three fingers to drag. Say “Jarvis, …” after voice setup; point and say “close this”, answer risky commands with palm or fist, and use “hands off/on” to pause or resume gestures. Esc pauses control."
             guideFeedback.stringValue = poseFeedback
             captureButton.title = "Pause control"
         }

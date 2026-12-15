@@ -1,8 +1,8 @@
 # Tony Stark
 
-A Jarvis-style way to run your computer: hand gestures today, an owner-locked voice next. It tracks your hands with a camera, works on any screen size, and is built to feel instant and to be learnable by anyone. Everything runs on your Mac; camera frames are never recorded or uploaded.
+A Jarvis-style way to run your computer: native hand gestures and an owner-locked voice working as one control system. It tracks your hands with a camera, understands "Jarvis, …" locally after owner enrollment, works on any screen size, and is built to feel instant and to be learnable by anyone. Everything runs on your Mac; camera frames and microphone audio are never uploaded.
 
-The native macOS app in [`macos/`](macos/) is the whole product. It uses a bundled MediaPipe model to estimate 21 hand landmarks in 3D, then controls ordinary windows through macOS Accessibility.
+The native macOS app in [`macos/`](macos/) is the whole product. It uses a bundled MediaPipe model to estimate 21 hand landmarks in 3D, local Whisper and speaker-verification models for voice, and macOS Accessibility to control ordinary windows.
 
 ## Requirements
 
@@ -19,7 +19,7 @@ bash scripts/build-app.sh
 open "build/Tony Stark.app"
 ```
 
-Open the app bundle, not the raw executable, so macOS ties the Camera and Accessibility permissions to the app. The first launch walks you through choosing a camera, calibrating four screen targets, practicing in preview, and granting Accessibility. [`macos/README.md`](macos/README.md) has the full setup guide, permission recovery steps, and a hardware checklist.
+Open the app bundle, not the raw executable, so macOS ties the Camera, Microphone and Accessibility permissions to the app. The first launch walks you through choosing a camera, calibrating pointing, practicing in preview, and granting Accessibility; the controller then offers owner-voice setup beside live control. [`macos/README.md`](macos/README.md) has the full setup guide, permission recovery steps, and a hardware checklist.
 
 ## Gestures today
 
@@ -37,19 +37,30 @@ Open the app bundle, not the raw executable, so macOS ties the Camera and Access
 
 Gestures are previewed on screen before live control is enabled, and Esc always stops control.
 
+## Voice and gestures as one control surface
+
+- Say **“Jarvis, …”** after owner-voice enrollment. Voice is verified against the enrolled owner, fused with camera presence and lip activity, and handled locally.
+- Point with your hand and say **“close this”**, **“click that”**, or **“put that there”**. The hand-driven cursor is the voice target; the mouse is only the fallback when the hand is not aiming.
+- Risky spoken commands wait for a physical answer: open palm confirms, fist declines. Return and Esc remain the accessible alternative.
+- Say **“hands off”** to pause gesture control and **“hands on”** to resume it; voice keeps listening either way. **“Show commands”** opens the unified gesture and voice help.
+- Voice, radial-menu gestures and plugins resolve to the same `Command` vocabulary and use the same dispatching executor in the app. A spoken plugin command therefore runs through the same permissioned plugin host as its menu wedge.
+
 ## How it is organized
 
-The Swift package in `macos/` is split into modules with narrow seams. The first four have no AppKit dependency and build and test on Linux too.
+The Swift package in `macos/` is split into modules with narrow seams. The core control, voice, simulation and plugin modules have no AppKit dependency and build and test on Linux too.
 
 | Module | Responsibility |
 | --- | --- |
 | `Perception` | Camera capture, MediaPipe hand tracking, the `HandFrame` type, landmark recording. Room for face tracking. |
 | `Gestures` | Pose classification, gesture state machines, calibration, display routing |
 | `Intent` | Turns frames and gestures into `Command`s; the headless replay engine |
+| `Voice` | Wake word, transcription routing, owner verification, pointing fusion, confirmation and voice policy |
+| `Plugins` | Permissioned plugin registry, host, radial wedges and shared dispatching executor |
 | `Diagnostics` | Per-frame timing and rolling latency statistics |
 | `Settings` | Saved calibrations and preferences |
 | `Actions` | Accessibility window control, Mission Control, browser close, cursor, click and scroll injection |
-| `HUD` | Target ring, status lines, camera preview, timing overlay |
+| `HUD` / `HologramUI` | Target ring, status lines, camera preview, timing overlay, holographic feedback |
+| `VoiceMac` | Microphone, Whisper, speaker model and voice enrollment on macOS |
 | `TonyStark` (app) | Composition root and setup window |
 
 ## Debugging smoothness
@@ -62,7 +73,7 @@ swift run --package-path macos tonystark-replay path/to/recording.tslm
 
 ## Roadmap
 
-Phase 0 (this structure) is the clean foundation. Next: faster, steadier aiming, owner-locked voice commands that map to the same command set as gestures, and per-user profiles with calibration that adapts to any screen size.
+Phase 0 (this structure) is the clean foundation, and the gesture/voice control surfaces now share one command path. Next: faster and steadier aiming, better owner-voice accuracy on real microphones, broader voice coverage of the gesture vocabulary, and per-user profiles with calibration that adapts to any screen size.
 
 ## Shipping and privacy
 

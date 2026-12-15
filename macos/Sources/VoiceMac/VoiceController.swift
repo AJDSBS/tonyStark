@@ -1,5 +1,4 @@
 #if os(macOS)
-import Actions
 import AppKit
 import Diagnostics
 import Foundation
@@ -14,11 +13,11 @@ import Voice
 ///
 /// Integration seams for the rest of the app:
 /// - `makeEnrollment()` returns the view model the setup flow hosts.
-/// - `confirmation.respond(.confirmed / .declined, at:)` is called by the gesture engine. Until it
-///   is, the Voice menu's Return/Esc fallback calls it (TonyStark/VoiceMenu.swift).
-/// - `presence` and `camera` come from the face tracker (until then nothing that needs a face runs).
-///   Both are read at every check, so cameras started after listening still count.
-/// - `pointing` is fed with the cursor the gesture engine drives; the controller samples the mouse.
+/// - `confirmation.respond(.confirmed / .declined, at:)` is called by the gesture engine through
+///   `AppSession`; the Voice menu's Return/Esc fallback is the accessible alternative.
+/// - `presence` and `camera` come from the face tracker. Both are read at every check, so cameras
+///   started after listening still count.
+/// - `pointing` is fed with the hand-driven cursor; the controller samples the mouse as its fallback.
 public final class VoiceController {
     public enum Status: Equatable {
         case off
@@ -39,6 +38,10 @@ public final class VoiceController {
     public var grammarRules: () -> [GrammarRule] = { [] }
     /// The mouth openings from the face tracker, for the lip-sync check against what the microphone hears.
     public var lips: LipActivityProviding?
+    /// Owner-only requests about the gesture control surface (pause/resume/help), wired by the app.
+    public var controlSurface: ((VoiceControlAction) -> CommandOutcome)? { didSet { pipeline?.controlSurface = controlSurface } }
+    /// Short voice statuses for the holographic HUD, wired by the app.
+    public var onHologram: ((HologramEvent) -> Void)? { didSet { pipeline?.onHologram = onHologram } }
     public var presence: FacePresenceProviding
     public var camera: () -> FaceCameraStatus
     public var authorizer = CommandAuthorizer() { didSet { pipeline?.authorizer = authorizer } }
@@ -113,6 +116,8 @@ public final class VoiceController {
         pipeline.grammar = CommandGrammar(extraRules: grammarRules())
         pipeline.replayDetector = .standard
         pipeline.lips = lips
+        pipeline.controlSurface = controlSurface
+        pipeline.onHologram = onHologram
         pipeline.onEvent = { [weak self] event, time in self?.onEvent?(event, time) }
         microphone.onFrame = { [weak pipeline] frame in pipeline?.process(frame) }
         do {
@@ -169,8 +174,6 @@ public final class VoiceController {
         return made
     }
 }
-
-extension DesktopActions: VoiceCommandExecutor {}
 
 private final class CurrentPresence: FacePresenceProviding {
     let current: () -> FacePresenceProviding?

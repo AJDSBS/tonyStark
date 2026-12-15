@@ -52,6 +52,13 @@ public enum PhraseSet {
         ("send the reply", "send"), ("click", "click@pointer"), ("click here", "click@pointer"), ("click on that", "click@pointer"),
         ("click this", "click@pointer"), ("put that there", "moveWindow@pointer"), ("move this here", "moveWindow@pointer"),
         ("move that over there", "moveWindow@pointer"), ("put this window there", "moveWindow@pointer"), ("drag this there", "moveWindow@pointer"),
+        ("dismiss", "dismiss"), ("escape", "dismiss"), ("close this menu", "dismiss"),
+        ("next space", "space:right"), ("go to the next space", "space:right"), ("previous space", "space:left"), ("space left", "space:left"),
+        ("zoom in", "zoomIn@pointer"), ("zoom out", "zoomOut@pointer"), ("make it bigger", "zoomIn@pointer"), ("make it smaller", "zoomOut@pointer"),
+        ("rotate left", "rotateLeft@pointer"), ("rotate right", "rotateRight@pointer"), ("rotate clockwise", "rotateRight@pointer"),
+        ("hands off", "meta.pauseGestures"), ("pause gestures", "meta.pauseGestures"), ("turn hand control off", "meta.pauseGestures"),
+        ("hands on", "meta.resumeGestures"), ("resume gestures", "meta.resumeGestures"), ("turn hand control on", "meta.resumeGestures"),
+        ("help", "meta.showHelp"), ("show commands", "meta.showHelp"), ("what can i say", "meta.showHelp"),
         ("cancel", "meta.cancel"), ("never mind", "meta.cancel"), ("forget it", "meta.cancel"), ("nevermind", "meta.cancel"), ("stop", "meta.cancel"),
         ("cancel that", "meta.cancel"), ("start guest mode", "meta.guest:1800"), ("start guest mode for ten minutes", "meta.guest:600"),
         ("turn on guest mode for an hour", "meta.guest:3600"), ("enable guest mode for two hours", "meta.guest:7200"),
@@ -90,6 +97,9 @@ public enum PhraseSet {
             case .cancel: return "meta.cancel"
             case .startGuestSession(let seconds): return "meta.guest:\(Int(seconds))"
             case .endGuestSession: return "meta.endGuest"
+            case .pauseGestures: return "meta.pauseGestures"
+            case .resumeGestures: return "meta.resumeGestures"
+            case .showHelp: return "meta.showHelp"
             }
         case .command(let template, _, _):
             switch template {
@@ -98,6 +108,8 @@ public enum PhraseSet {
             case .clickAtPointer: return "click@pointer"
             case .moveWindow: return "moveWindow@pointer"
             case .scrollAtPointer(let pixels): return "scroll:\(pixels)"
+            case .zoomAtPointer(let factor): return factor >= 1 ? "zoomIn@pointer" : "zoomOut@pointer"
+            case .rotateAtPointer(let radians): return radians >= 0 ? "rotateLeft@pointer" : "rotateRight@pointer"
             case .fixed(let command): return canonical(command)
             }
         }
@@ -108,6 +120,10 @@ public enum PhraseSet {
         case .missionControl: return "missionControl"
         case .scroll(let pixels, _): return "scroll:\(pixels)"
         case .click: return "click@pointer"
+        case .dismiss: return "dismiss"
+        case .switchSpace(let direction): return "space:\(direction.rawValue)"
+        case .zoom(let factor, _): return factor >= 1 ? "zoomIn" : "zoomOut"
+        case .rotate(let radians, _): return radians >= 0 ? "rotateLeft" : "rotateRight"
         case .spoken(let spoken):
             switch spoken {
             case .closeWindow(let p): return p == nil ? "closeWindow" : "closeWindow@pointer"

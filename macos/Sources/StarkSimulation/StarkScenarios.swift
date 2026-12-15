@@ -44,6 +44,7 @@ extension HologramEvent {
         case .confirmationEnded(let confirmed): return "confirmationEnded(\(confirmed.map { $0 ? "yes" : "no" } ?? "none"))"
         case .helpShown: return "helpShown"
         case .helpHidden: return "helpHidden"
+        case .voiceStatus: return "voiceStatus"
         }
     }
 

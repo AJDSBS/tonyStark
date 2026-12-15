@@ -1,6 +1,6 @@
-# Tony Stark · Mac gesture controller (experimental)
+# Tony Stark · Mac hand and voice controller (experimental)
 
-The native macOS app for Tony Stark. It uses a bundled MediaPipe model to estimate 21 hand landmarks in 3D locally, and Accessibility to move ordinary application windows. It does not use a server, microphone, screen recording, or an AI API. Camera frames are not recorded or uploaded.
+The native macOS app for Tony Stark. It uses a bundled MediaPipe model to estimate 21 hand landmarks in 3D locally, optional owner-enrolled voice control with local Whisper/speaker models, and Accessibility to move ordinary application windows. It does not use a server or an AI API. Camera frames and microphone audio are not recorded or uploaded; optional hologram window thumbnails use ScreenCaptureKit only after the owner enables them.
 
 Requires an Apple Silicon Mac, macOS 14+, Xcode Command Line Tools, Swift 6+, and Python 3 for the build-time asset download. The running app does not need Python.
 
@@ -31,6 +31,7 @@ The build script fetches the pinned MediaPipe 1.2.3 native library from its offi
 3. Test pointing in preview. The cyan target should follow your intended position on the selected screen. Choose **The circle follows my finger — continue** when it feels right. If it does not, choose **Calibrate aiming** to retry. Live control stays unavailable until you complete this preview check.
 4. If an external monitor is connected, select that display and repeat calibration while pointing toward it. The same laptop camera can have a separate calibration for each display. If you instead have a webcam on the monitor, select that camera and calibrate it for the monitor. All cameras with a valid saved calibration run together when cameras are started; the dropdown selects the preview and calibration camera.
 5. The final guide step offers **Open Accessibility settings…** if needed. Enable **Tony Stark**, return to the app, and choose **Enable live Mac control**. Hold a pointing gesture again to arm it.
+6. Choose **Set up owner voice…** in the controller (or Setup menu) when ready. Install or select the pinned local models, grant the microphone, and read ten enrollment phrases. Voice is optional but is a first-class control surface once enrolled: it does not replace or demote gesture control.
 
 The menu bar hand icon reopens the controller and provides Pause and Quit. **Esc** turns live control off; global Escape monitoring requires Accessibility access. Camera capture continues in preview until you stop the cameras or quit.
 
@@ -65,6 +66,17 @@ The menu bar hand icon reopens the controller and provides Pause and Quit. **Esc
 
 The pinch sensitivity slider adjusts how close the three fingertips must be. Increasing it makes pinching easier. It is normalized to hand size, with additional hysteresis during a grab.
 
+## Voice as a native control surface
+
+Voice and gestures are two inputs into the same command vocabulary. Say **“Jarvis, …”** after enrollment; the whole utterance is checked against the enrolled owner's voice print, fused with face presence and lip activity according to the Voice strictness setting, then routed through the same executor path as the gesture engine and radial menu.
+
+- **Pointing fusion:** keep aiming with your hand and say **“close this”**, **“minimize that”**, **“click here”** or **“put that there”**. `PointingHistory` gives recent hand-driven cursor samples precedence over mouse samples, so the deictic target is the thing your hand is indicating; the mouse is the fallback when no hand is aiming.
+- **Gesture confirmation:** risky commands (close/quit/delete/send/plugin commands) do not execute on voice alone. Hold an open palm to confirm or a fist to decline. Return and Esc are the accessible alternative.
+- **Command coverage:** voice covers the shared desktop verbs directly: scroll, click, Mission Control, dismiss, previous/next Space, zoom in/out, rotate left/right and window movement, in addition to apps, media, editing commands and plugin phrases.
+- **Control-surface commands:** **“hands off”** pauses gesture control, **“hands on”** asks the normal readiness checks and resumes it, and **“show commands”** opens the unified help. These are owner-only meta requests; guests cannot pause or re-arm the owner's other input.
+- **Shared plugins:** a plugin phrase resolves to the same `.plugin` command as its radial wedge and is dispatched through the same permissioned `PluginHost`.
+- **Unified feedback:** wake, heard transcript, result and refusals appear as holographic toasts as well as in the Voice menu/status line.
+
 ## Displays, cameras, and physical pointing
 
 Gesture recognition uses **estimated 3D hand shape**, including joint angles and finger extension. A finger directed toward the lens no longer needs to look long in the image to count as extended. This replaces the native prototype's earlier 2D-only Vision classifier. Missing or invalid hand estimates never become synthetic pointing detections; the app pauses instead.
@@ -84,7 +96,9 @@ Sources/
   Diagnostics/  FrameTiming, LatencyMonitor, TimingLog
   Perception/   Camera (AVFoundation), MediaPipeTracker, LatestFrameWorker, CaptureQuality, VideoFrameSource, HandFrame, LandmarkRecording
   Gestures/     pose classification, gesture state machines, calibration, routing, cursor smoothing
-  Intent/       Command, IntentEngine, CursorTrack, Replay
+  Intent/       Command, IntentEngine, CursorTrack, Replay, hologram events
+  Voice/        owner-verified voice pipeline, grammar, deictic pointing, confirmation and risk policy
+  VoiceSimulation/  synthetic voices, grammar/pipeline scorecards, replay attacks
   Simulation/   synthetic hands, sensor noise, metrics and the scorecard
   BenchTool/    tonystark-bench command line tool
   Settings/     SavedCalibration, CalibrationStore
@@ -95,11 +109,12 @@ Sources/
   Plugins/      plugin manifest, registry, permissions, host and the dispatching executor
   StarkSimulation/, HologramSimulation/   the Stark gesture and hologram/plugin scorecards
   ReplayTool/   tonystark-replay command line tool
+  VoiceMac/     microphone, WhisperKit, speaker embedding, enrollment, mouse fallback pointing
   TonyStark/    app: composition root, setup window, calibration flow, debug menu
   CMediaPipe/   C bridge to the MediaPipe runtime
 ```
 
-Data flows one way: **Perception** produces a `HandFrame` per camera frame; **Intent** runs it through **Gestures** (pose classification, state machines, routing to a calibrated display) and emits `Command` values; an **Actions** executor performs them while **HUD** shows feedback. Modules meet at protocols: `HandTracker` and `HandFrameSource` in Perception, `CommandExecutor`, `IntentPresenter`, `IntentContext` and `DisplayLayout` in Intent, and `KeyValueStore` in Settings. Diagnostics, Perception, Gestures, Intent and Settings import only Foundation, so they build and test on Linux; Actions, HUD and the app are macOS only, and `Package.swift` adds them only when it runs on a Mac.
+Gesture data flows one way: **Perception** produces a `HandFrame` per camera frame; **Intent** runs it through **Gestures** (pose classification, state machines, routing to a calibrated display) and emits `Command` values. Voice is the parallel input: **Voice** turns owner-verified speech and deictic pointing into the same `Command` values. The app adapts one shared dispatching executor for both, while **HUD** and the hologram show feedback from each. Modules meet at protocols: `HandTracker` and `HandFrameSource` in Perception, `CommandExecutor`, `IntentPresenter`, `IntentContext` and `DisplayLayout` in Intent, `ConfirmationSource` and `PointingContext` in Voice, and `KeyValueStore` in Settings. Diagnostics, Perception, Gestures, Intent, Voice, Plugins, Settings and the simulation modules import only Foundation, so they build and test on Linux; Actions, HUD, VoiceMac and the app are macOS only, and `Package.swift` adds them only when it runs on a Mac.
 
 ## Stark gestures, holographic HUD and plugins
 
@@ -133,9 +148,12 @@ The **Debug** menu appears in the menu bar and the controller's menu while the a
 ```sh
 swift test
 bash scripts/build-app.sh
+# optional voice scorecard, after generating the corpus described in Sources/Voice/README.md:
+swift run -c release tonystark-bench --suite voice --corpus voice-corpus --embeddings ecapa.json \
+  --thresholds Benchmarks/thresholds-voice.json --out bench-results
 ```
 
-Tests are grouped by module: `GesturesTests`, `IntentTests` (including replay of synthetic recordings), `SimulationTests` (the hand generator, metrics, and the scorecard gate), `StarkTests` (the Stark scorecard and the end-to-end path from simulated hands to hologram scene and sound), `HologramTests`, `PluginsTests`, `HologramUITests` (macOS: Metal shaders and pipelines), `PerceptionTests` (recording format, native bridge, frame worker, delegate choice, capture quality), `DiagnosticsTests` and `SettingsTests`. On a Mac, after `python3 scripts/fetch-tracker.py` and `bash scripts/fetch-fixtures.sh`, `IntentTests` also decodes a video of real photographs through `VideoFrameSource`, runs the real tracker on it, and checks the commands the engine issues; those tests skip without the downloads (see `Tests/FIXTURES.md`). The portable modules also pass on Linux with `swift test`. Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, and display/camera route selection. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to the paths of `pointing_up.jpg` and `right_hands.jpg` in `vendor/fixtures` before running `swift test`.
+Tests are grouped by module: `GesturesTests`, `IntentTests` (including replay of synthetic recordings), `VoiceTests` (grammar, owner/presence policy, confirmation, pointing fusion and the voice pipeline), `AppCoreTests` (the shared composition path for hand, voice, hologram, confirmation and plugins), `SimulationTests` (the hand generator, metrics, and the scorecard gate), `StarkTests` (the Stark scorecard and the end-to-end path from simulated hands to hologram scene and sound), `HologramTests`, `PluginsTests`, `HologramUITests` (macOS: Metal shaders and pipelines), `PerceptionTests` (recording format, native bridge, frame worker, delegate choice, capture quality), `DiagnosticsTests` and `SettingsTests`. On a Mac, after `python3 scripts/fetch-tracker.py` and `bash scripts/fetch-fixtures.sh`, `IntentTests` also decodes a video of real photographs through `VideoFrameSource`, runs the real tracker on it, and checks the commands the engine issues; those tests skip without the downloads (see `Tests/FIXTURES.md`). The portable modules also pass on Linux with `swift test`. Automated tests cover activation, continuous dwell, Mission Control transitions, pinch/release, tracking loss, calibration, filtering, display/camera route selection, and spoken deictics resolving to the hand-driven cursor. They also rotate a 3D pointing hand through the camera axis, check that a real fist stays distinct, and load the native inference library against blank frames. They do not open Mission Control or move real windows. For real-image integration checks, set `TONYSTARK_POINTING_IMAGE` and `TONYSTARK_TWO_HAND_IMAGE` to the paths of `pointing_up.jpg` and `right_hands.jpg` in `vendor/fixtures` before running `swift test`.
 
 Hardware acceptance checks after granting permissions:
 
@@ -147,3 +165,6 @@ Hardware acceptance checks after granting permissions:
 - Aim at an item in a Finder window. Make a fist, briefly open your palm, then close it again. The item should receive one left-click. Hold the palm open after a fist to open Mission Control instead. Press Esc to close Mission Control or pause live control.
 - Remove the hand, press Esc, and disconnect a camera/display during a grab. The grab must release and live control must pause on connection changes.
 - With two cameras, test each source separately, then both. When both see a valid pointing gesture, selection should pause rather than switch unpredictably.
+- With owner voice enrolled, keep pointing at a nonessential window and say **“Jarvis, close this.”** The confirmation must target the hand-driven cursor even if the mouse is elsewhere; answer once with an open palm and once with a fist. Repeat with the hand lowered so the mouse fallback is used.
+- Say **“Jarvis, hands off.”** Hand control must pause while voice keeps listening; palm/fist confirmation must still answer a risky voice command. Say **“Jarvis, hands on”** and verify the normal readiness checks rather than a false success.
+- Say **“Jarvis, show commands”** and check that the unified gesture/voice help appears on the holographic surface (or the Help window when holograms are off).
