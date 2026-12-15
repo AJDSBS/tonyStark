@@ -104,8 +104,8 @@ final class GuidedSetupWindow {
 extension AppDelegate {
     func makeSetupMenu() -> NSMenu {
         let menu = NSMenu(title: "Setup")
-        for (title, action) in [("Guided setup…", #selector(beginGuidedSetup)), ("Where are your screens…", #selector(chooseScreenCalibration)),
-                                ("Check my aim", #selector(checkAim))] {
+        for (title, action) in [("Guided setup…", #selector(beginGuidedSetup)), ("Set up owner voice…", #selector(showVoiceSetup)),
+                                ("Where are your screens…", #selector(chooseScreenCalibration)), ("Check my aim", #selector(checkAim))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: ""); item.target = self; menu.addItem(item)
         }
         menu.addItem(.separator())

@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     var engine: IntentEngine { composition.engine }
     var session: AppSession { composition.session }
     var pluginRegistry: PluginRegistry { composition.registry }
-    private(set) lazy var voice = VoiceController(executor: control)
+    private(set) lazy var voice = VoiceController(executor: composition.voiceExecutor)
     lazy var guided = GuidedSetupWindow(app: self)
     var helpWindow: HelpWindow?
     var aimCheckActive = false
@@ -127,6 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
         engine.latency = debug.latency
         connectSession()
         voice.grammarRules = { [unowned self] in self.composition.pluginGrammarRules }
+        voice.controlSurface = { [unowned self] action in self.performVoiceControl(action) }
+        voice.onHologram = { [unowned self] event in self.composition.presenter.hologram(event) }
         voice.lips = session.mouth
         hologramSettings = HologramSettingsStore().load()
         applyHologramSettings()
@@ -252,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
             captureDeadline: captureDeadline, captureNote: captureNote, noCameras: devices.isEmpty,
             noCalibrations: availableCalibrations.isEmpty, hasSelectedCalibration: selectedCalibration != nil,
             trusted: control.isTrusted, liveEnabled: liveEnabled, live: live, running: running,
-            cameraReady: cameraReady, previewConfirmed: previewConfirmed, cameraProblem: cameraProblem))
+            cameraReady: cameraReady, previewConfirmed: previewConfirmed, cameraProblem: cameraProblem, voiceStatus: voiceMenu.statusLine))
     }
 
     @objc func advanceSetup() {
@@ -297,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
     @objc private func quit() { NSApp.terminate(nil) }
     @objc func requestAccessibility() { control.requestPermission() }
     @objc func revealApp() { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+    @objc func showVoiceSetup() { voiceMenu.showSetup() }
     @objc func cameraChanged() {
         let wasRunning = running
         pause(); stopCameras(); previewConfirmed = false; restoreCalibration()
@@ -432,7 +435,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, IntentContext {
 
     /// Runs on every screen refresh: places the ring and, when live, the pointer where the cursor track says it is now.
     private func refreshCursor(at now: Double) {
-        guard let point = engine.cursor(at: now), point != lastRendered else { return }
+        guard let point = engine.cursor(at: now) else { return }
+        // Voice deictics ("close this", "put that there") resolve against the target the hand is driving.
+        // The mouse remains the fallback in VoiceController when no hand-driven cursor is active.
+        voice.pointing.recordHand(point, at: now)
+        guard point != lastRendered else { return }
         lastRendered = point
         if hud.overlay.isVisible, !aimCheckActive { hud.overlay.move(to: point) }
         if live { _ = control.perform(.moveCursor(point)) }

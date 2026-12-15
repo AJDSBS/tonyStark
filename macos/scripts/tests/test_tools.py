@@ -31,6 +31,7 @@ def load(name, filename):
 appcast = load("appcast_tool", "appcast-tool.py")
 plist = load("plist_tool", "plist-tool.py")
 session = load("live_test_session", "live-test-session.py")
+liveauto = load("live_test_auto", "live-test-auto.py")
 capture = load("voice_capture_ingest", "voice-capture/ingest-voice-capture.py")
 
 
@@ -433,6 +434,43 @@ class LiveTestSession(unittest.TestCase):
             self.assertIn("No timing log", session.latency_lines(os.path.join(tmp, "none.log"), data)[0])
             data["sections"] = {}
             self.assertIn("no windows", session.latency_lines(log, data)[0])
+
+
+class LiveAutoSmokeTests(unittest.TestCase):
+    def evaluate(self, smoke):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = liveauto.Runner(Path(tmp))
+            path = Path(tmp) / "smoke.json"
+            path.write_text(json.dumps(smoke), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                liveauto.evaluate_smoke(runner, path)
+            return {check["id"]: check for check in runner.checks}
+
+    def smoke(self, **overrides):
+        data = {
+            "schema": 1,
+            "menus": [{"title": "Setup", "items": [{"title": "Set up owner voice…"}]},
+                      {"title": "Voice", "items": [{"title": "Voice: not set up"}, {"title": "Set up voice…"}]}],
+            "voiceStatus": "needsEnrollment",
+            "setupVoiceButtonTitle": "Set up owner voice…",
+            "setupVoiceStatus": "Voice: not set up",
+            "helpLines": ["voice"] * 8,
+            "radialItems": ["Help", "Mission Control"],
+            "plugins": [],
+            "diagnosticsReport": "redacted",
+        }
+        data.update(overrides)
+        return data
+
+    def test_setup_voice_surface_is_checked_in_the_running_app(self):
+        checks = self.evaluate(self.smoke())
+        self.assertEqual(checks["menu.setup-voice"]["status"], "passed")
+        self.assertEqual(checks["setup.voice-row"]["status"], "passed")
+
+    def test_setup_voice_surface_fails_when_the_row_or_status_is_missing(self):
+        checks = self.evaluate(self.smoke(menus=[], setupVoiceButtonTitle="", setupVoiceStatus=""))
+        self.assertEqual(checks["menu.setup-voice"]["status"], "failed")
+        self.assertEqual(checks["setup.voice-row"]["status"], "failed")
 
 
 class LiveTestSignals(unittest.TestCase):

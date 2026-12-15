@@ -107,6 +107,7 @@ def evaluate_smoke(runner, smoke_path):
         runner.add(cid, title, section, "passed" if ok else "failed", "found in the running app menu" if ok else "missing: " + needle)
     expect("menu.accessibility", "accessibility menu exposes the manual-test choices", "access", "Steady the cursor")
     expect("menu.setup", "setup menu exposes guided, spatial, aim and fallback setup", "spatial", "Where are your screens…")
+    expect("menu.setup-voice", "setup menu exposes owner-voice enrollment", "voice", "Set up owner voice…")
     expect("menu.pointing", "pointing fallback is visible in the running app", "spatial", "Follow my eyes and finger (recommended)")
     expect("menu.help", "help menu opens gestures, voice and plugins", "help", "Gestures, voice and plugins")
     expect("menu.debug", "debug menu exposes timing and replay tools", "pre", "Log timing to file")
@@ -117,6 +118,10 @@ def evaluate_smoke(runner, smoke_path):
     voice_ok = any("Voice: not set up" in key or "Voice: needs enrollment" in key or "Voice: off" in key or "Voice: listening" in key or "Voice: needs models" in key for key in voice_items) and "/Voice/" + setup_title in menus
     runner.add("menu.voice", "voice starts off without enrollment and does not ask for a microphone", "voice",
                "passed" if voice_ok else "failed", smoke.get("voiceStatus", ""))
+    setup_voice_ok = smoke.get("setupVoiceButtonTitle") == "Set up owner voice…" and bool(smoke.get("setupVoiceStatus"))
+    runner.add("setup.voice-row", "setup window shows owner-voice enrollment and live voice status beside hand setup", "voice",
+               "passed" if setup_voice_ok else "failed",
+               "%s / %s" % (smoke.get("setupVoiceButtonTitle", ""), smoke.get("setupVoiceStatus", "")))
     help_lines = smoke.get("helpLines", [])
     help_text = "\n".join(help_lines).lower()
     help_ok = len(help_lines) >= 8 and "voice" in help_text

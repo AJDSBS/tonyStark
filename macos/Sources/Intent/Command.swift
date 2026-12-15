@@ -1,8 +1,7 @@
 import Foundation
 
-/// Everything Tony Stark can do to the computer. Gestures map to these today;
-/// voice and other inputs will map to the same cases, so the Actions layer has
-/// one vocabulary no matter where an intent came from.
+/// Everything Tony Stark can do to the computer. Gestures, voice and plugins map to these cases,
+/// so the Actions layer has one vocabulary no matter where an intent came from.
 ///
 /// | Recognized input                          | Command                                  |
 /// | ----------------------------------------- | ---------------------------------------- |
@@ -20,7 +19,7 @@ import Foundation
 /// | Open palm pushed at the camera            | `dismiss`                                  |
 /// | Flat hand swept sideways                  | `switchSpace`                              |
 /// | A plugin's command, from the radial menu  | `plugin`                                   |
-/// | Owner's voice ("Jarvis, …"), see Voice    | `spoken`, and `scroll`, `click`, `missionControl` |
+/// | Owner's voice ("Jarvis, …"), see Voice    | `spoken`, `scroll`, `click`, `missionControl`, `zoom`, `rotate`, `dismiss`, `switchSpace`, `plugin` |
 public enum Command: Equatable {
     case moveCursor(CGPoint)
     case scroll(Int32, at: CGPoint)

@@ -211,14 +211,14 @@ final class PipelineTests: XCTestCase {
         let llm = FakeLLM()
         llm.reply = ToolCall(name: "close_tab")
         h.pipeline.llm = llm
-        h.play(say("jarvis get rid of this tab"), after: 1)
-        XCTAssertEqual(llm.calls, ["get rid of this tab"])
+        h.play(say("jarvis make this tab go away"), after: 1)
+        XCTAssertEqual(llm.calls, ["make this tab go away"])
         XCTAssertEqual(h.executor.performed, [])
         guard case .confirming(.spoken(.closeTab), _) = h.pipeline.state else { return XCTFail("\(h.pipeline.state)") }
 
         let impostor = Harness()
         impostor.pipeline.llm = llm
-        impostor.play(say("jarvis get rid of this tab", f0: 230), after: 1)
+        impostor.play(say("jarvis make this tab go away", f0: 230), after: 1)
         XCTAssertEqual(llm.calls.count, 1, "non-owners never reach the language model")
         XCTAssertEqual(impostor.executor.performed, [])
     }
@@ -243,5 +243,101 @@ final class PipelineTests: XCTestCase {
         h.executor.outcome = .failed("I couldn’t find an app called Foo.")
         h.play(say("jarvis open safari"), after: 1)
         XCTAssertEqual(h.speech.spoken.last, "I couldn’t find an app called Foo.")
+    }
+
+    func testOwnerCanPauseAndResumeTheGestureSurfaceByVoice() {
+        let h = Harness()
+        var actions: [VoiceControlAction] = []
+        h.pipeline.controlSurface = { action in actions.append(action); return .done }
+        h.play(say("jarvis hands off"), after: 1)
+        h.play(say("jarvis hands on"), after: 1)
+        XCTAssertEqual(actions, [.pauseGestures, .resumeGestures])
+        XCTAssertTrue(h.events.contains(.control(.pauseGestures, .done)))
+        XCTAssertTrue(h.events.contains(.control(.resumeGestures, .done)))
+        XCTAssertEqual(h.executor.performed, [], "control-surface requests are not computer commands")
+    }
+
+    func testGuestsCannotOperateTheGestureSurface() {
+        let h = Harness()
+        var actions: [VoiceControlAction] = []
+        h.pipeline.controlSurface = { action in actions.append(action); return .done }
+        h.pipeline.startGuestSession(duration: 600)
+        h.play(say("jarvis hands off", f0: 230), after: 1)
+        XCTAssertEqual(actions, [])
+        XCTAssertEqual(h.rejections.last, .denied(.ownerOnly))
+    }
+
+    func testControlSurfacePresenceFailureKeepsTheRealReason() {
+        let h = Harness()
+        h.presence.present = false
+        var actions: [VoiceControlAction] = []
+        h.pipeline.controlSurface = { action in actions.append(action); return .done }
+        h.play(say("jarvis show commands"), after: 1)
+        XCTAssertEqual(actions, [])
+        XCTAssertEqual(h.rejections.last, .denied(.noFace))
+    }
+
+    func testControlSurfaceRequestsFollowSafeCommandsWhenCameraIsOff() {
+        let h = Harness(policy: PresencePolicy(mode: .voiceOnlyWhenCameraOff))
+        h.camera = .unavailable
+        var actions: [VoiceControlAction] = []
+        h.pipeline.controlSurface = { action in actions.append(action); return .done }
+        h.play(say("jarvis show commands"), after: 1)
+        XCTAssertEqual(actions, [.showHelp])
+        h.play(say("jarvis hands on"), after: 1)
+        XCTAssertEqual(actions, [.showHelp], "re-arming a control input is not a safe camera-off command")
+        XCTAssertEqual(h.rejections.last, .denied(.cameraUnavailable))
+    }
+
+    func testControlSurfaceFailureIsSpokenRatherThanClaimingSuccess() {
+        let h = Harness()
+        h.pipeline.controlSurface = { _ in .failed("Gesture control is not ready yet.") }
+        h.play(say("jarvis hands on"), after: 1)
+        XCTAssertEqual(h.speech.spoken.last, "Gesture control is not ready yet.")
+    }
+
+    func testVoiceStatusesUseTheSameHolographicEventSurfaceAsGestures() {
+        let h = Harness()
+        var events: [HologramEvent] = []
+        h.pipeline.onHologram = { events.append($0) }
+        h.play(say("jarvis pause the music"), after: 1)
+        let statuses = events.compactMap { event -> String? in
+            if case .voiceStatus(let text) = event { return text } else { return nil }
+        }
+        XCTAssertTrue(statuses.contains { $0.hasPrefix("JARVIS") }, "\(statuses)")
+        XCTAssertTrue(statuses.contains { $0.hasPrefix("HEARD ·") }, "\(statuses)")
+        XCTAssertEqual(statuses.last, "DONE")
+    }
+
+    func testSpokenDismissEmitsTheHolographicDismissalThatClosesHelp() {
+        let h = Harness()
+        var events: [HologramEvent] = []
+        h.pipeline.onHologram = { events.append($0) }
+        h.pipeline.controlSurface = { action in
+            if action == .showHelp { events.append(.helpShown(["help"])) }
+            return .done
+        }
+        h.play(say("jarvis show commands"), after: 1)
+        h.play(say("jarvis dismiss"), after: 1)
+        guard let help = events.firstIndex(of: .helpShown(["help"])), let dismissed = events.firstIndex(of: .dismissed) else {
+            return XCTFail("missing help or dismissal: \(events)")
+        }
+        XCTAssertLessThan(help, dismissed)
+    }
+
+    func testSpokenSpaceSwitchUsesTheSameHolographicFeedbackAsTheGesture() {
+        let h = Harness()
+        var events: [HologramEvent] = []
+        h.pipeline.onHologram = { events.append($0) }
+        h.play(say("jarvis next space"), after: 1)
+        XCTAssertTrue(events.contains(.spaceSwiped(.right)), "\(events)")
+    }
+
+    func testSharedCommandExecutorAdapterDelegatesVerbatim() {
+        let recorder = CommandRecorder()
+        let adapter = VoiceCommandExecutorAdapter(recorder)
+        let command = Command.plugin(id: "com.test.plugin.command", argument: nil)
+        XCTAssertEqual(adapter.perform(command), .done)
+        XCTAssertEqual(recorder.commands.map(\.command), [command])
     }
 }

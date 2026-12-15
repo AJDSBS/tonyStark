@@ -98,7 +98,7 @@ public enum VoiceBench {
     static func isCommand(_ result: RouteResult) -> Bool {
         switch result {
         case .command: return true
-        case .meta(.startGuestSession, _), .meta(.endGuestSession, _): return true
+        case .meta(.startGuestSession, _), .meta(.endGuestSession, _), .meta(.pauseGestures, _), .meta(.resumeGestures, _), .meta(.showHelp, _): return true
         default: return false
         }
     }

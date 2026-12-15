@@ -10,6 +10,10 @@ public enum CommandTemplate: Equatable {
     case clickAtPointer(word: Int)
     /// Scroll at wherever the pointer is when the utterance ends; pixels, positive scrolls up.
     case scrollAtPointer(pixels: Int32)
+    /// Zoom about wherever the pointer is when the utterance ends; multiplicative, 1.1 grows by a step.
+    case zoomAtPointer(factor: Double)
+    /// Rotate about wherever the pointer is when the utterance ends; counter-clockwise positive.
+    case rotateAtPointer(radians: Double)
     case moveWindow(fromWord: Int, toWord: Int)
 }
 
@@ -19,6 +23,12 @@ public enum MetaIntent: Equatable, Sendable {
     /// Lets other voices use guest-permitted commands for this many seconds.
     case startGuestSession(seconds: Double)
     case endGuestSession
+    /// Voice asks the control surface to pause hand-driven computer control; voice keeps listening.
+    case pauseGestures
+    /// Voice asks the control surface to validate and resume hand-driven computer control.
+    case resumeGestures
+    /// Voice asks for the unified gesture and voice help on screen.
+    case showHelp
 }
 
 public enum RouteResult: Equatable {
@@ -372,7 +382,7 @@ public struct CommandGrammar {
         GrammarRule("closeWindow", ["close|shut [current|active|front] window", "close|shut {this} window", "close|shut {this}"]) { m in
             m.deictics.isEmpty ? spoken(.closeWindow(at: nil)) : .command(.closeWindowAtPointer(word: m.deictics[0]))
         },
-        GrammarRule("closeTab", ["close|shut [this|that] [current] tab"]) { _ in spoken(.closeTab) },
+        GrammarRule("closeTab", ["close|shut [this|that] [current] tab", "get rid of [this|that] tab"]) { _ in spoken(.closeTab) },
         GrammarRule("newTab", ["[open] new tab", "open tab"]) { _ in spoken(.newTab) },
         GrammarRule("newWindow", ["[open] new window"]) { _ in spoken(.newWindow) },
         GrammarRule("minimize", ["minimize [current|active] [window]", "minimize {this} [window]", "minimize|shrink {this} window"]) { m in
@@ -399,7 +409,7 @@ public struct CommandGrammar {
                                    "lower|decrease|reduce [volume|sound] [bit|little]", "lower|decrease|reduce [volume|sound] [by] {n}", "quieter", "make it quieter",
                                    "turn down [volume|sound|music] [bit|little]", "turn down [volume|sound|music] {n}"]) { m in spoken(.volumeDown(steps: steps(m))) },
         GrammarRule("mute", ["mute|unmute [sound|audio|volume|it|music]", "silence [sound|audio|it]"]) { _ in spoken(.mute) },
-        GrammarRule("scroll", ["scroll|page {dir} [bit|little|lot]", "scroll|page {dir} [by] {n} [times|pages|steps]"]) { m in
+        GrammarRule("scroll", ["scroll|page {dir} [bit|little|lot]", "go {dir} [the] page", "scroll|page {dir} [by] {n} [times|pages|steps]"]) { m in
             let unit: Int32 = 240
             let count = m.number ?? (m.words.contains("lot") ? 4 : 1)
             let amount = Int32(max(1, min(count, 20))) * (m.words.contains("bit") || m.words.contains("little") ? unit / 2 : unit)
@@ -417,6 +427,16 @@ public struct CommandGrammar {
         GrammarRule("moveWindow", ["put|move|drag [window] {this} [window] [over] {this}", "move {this} window [over] {this}"]) { m in
             m.deictics.count == 2 ? .command(.moveWindow(fromWord: m.deictics[0], toWord: m.deictics[1])) : nil
         },
+        GrammarRule("dismiss", ["dismiss [this|that|it]", "escape", "close [this|that] menu", "close [this|that] dialog"]) { _ in .command(.fixed(.dismiss)) },
+        GrammarRule("nextSpace", ["next space", "go to next space", "move to next space", "space right", "swipe space right"]) { _ in .command(.fixed(.switchSpace(.right))) },
+        GrammarRule("previousSpace", ["previous space", "last space", "go to previous space", "move to previous space", "space left", "swipe space left"]) { _ in .command(.fixed(.switchSpace(.left))) },
+        GrammarRule("zoomIn", ["zoom in [bit|little]", "make it bigger"]) { _ in .command(.zoomAtPointer(factor: 1.1)) },
+        GrammarRule("zoomOut", ["zoom out [bit|little]", "make it smaller"]) { _ in .command(.zoomAtPointer(factor: 1 / 1.1)) },
+        GrammarRule("rotateLeft", ["rotate left", "rotate counter clockwise", "rotate counterclockwise", "turn image left"]) { _ in .command(.rotateAtPointer(radians: 0.5)) },
+        GrammarRule("rotateRight", ["rotate right", "rotate clockwise", "turn image right"]) { _ in .command(.rotateAtPointer(radians: -0.5)) },
+        GrammarRule("pauseGestures", ["pause|stop|suspend gestures", "pause|stop|suspend hand control", "turn gestures off", "turn hand control off", "hands off"]) { _ in .meta(.pauseGestures) },
+        GrammarRule("resumeGestures", ["resume|start|enable gestures", "resume|start|enable hand control", "turn gestures on", "turn hand control on", "hands on"]) { _ in .meta(.resumeGestures) },
+        GrammarRule("showHelp", ["show|open [the] help", "show [me] commands", "show gesture help", "show voice help", "what can i say", "what are my commands", "help"]) { _ in .meta(.showHelp) },
         GrammarRule("cancel", ["cancel [this|that|it]", "never mind", "nevermind", "forget [about] it", "stop", "abort", "no"]) { _ in .meta(.cancel) },
         GrammarRule("startGuest", ["start|enable|begin|open guest mode|session [{n}] [minutes|minute|hours|hour]",
                                    "turn on guest mode|session [{n}] [minutes|minute|hours|hour]", "let guests in [{n}] [minutes|minute|hours|hour]"]) { m in

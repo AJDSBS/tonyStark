@@ -289,6 +289,8 @@ final class DesktopControl {
     func release() { window = nil }
 
     private static let zoomStep = log(1.1)
+    /// Exact reciprocal steps can land a few ulps below the threshold although they are meant to be one step.
+    private static let stepTolerance = 1e-9
     private static let rotateStep = 0.5
     private var pendingZoom = 0.0
     private var pendingRotation = 0.0
@@ -309,7 +311,7 @@ final class DesktopControl {
         guard isTrusted else { return "Accessibility access is required to zoom." }
         guard factor > 0 else { return nil }
         pendingZoom += log(factor)
-        while abs(pendingZoom) >= Self.zoomStep {
+        while abs(pendingZoom) >= Self.zoomStep - Self.stepTolerance {
             let growing = pendingZoom > 0
             pendingZoom -= growing ? Self.zoomStep : -Self.zoomStep
             guard press(growing ? kVK_ANSI_Equal : kVK_ANSI_Minus, flags: .maskCommand) else { return "Couldn’t send the zoom command." }

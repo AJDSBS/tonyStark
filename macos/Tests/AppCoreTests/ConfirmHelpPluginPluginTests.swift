@@ -67,6 +67,17 @@ final class ConfirmHelpPluginPluginTests: XCTestCase {
         XCTAssertEqual(room.rig.composition.executor.perform(.plugin(id: ChpPlugin.commandID, argument: nil)), .failed(PluginFailure.needsPermission([.notify]).message))
     }
 
+    func testTheVoiceAdapterUsesTheSamePluginDispatchingExecutorAsTheHand() {
+        let room = ChpRoom()
+        _ = plugin.install(into: room.rig.composition)
+        let adapter = room.rig.composition.voiceExecutor
+        XCTAssertEqual(adapter.perform(.plugin(id: ChpPlugin.commandID, argument: nil)), .done)
+        XCTAssertTrue(plugin.waitForEffect(), "the voice adapter bypassed the composition's plugin host")
+        XCTAssertEqual(plugin.effects, [PluginEffect(type: "notify", text: "lights")])
+        XCTAssertFalse(room.rig.performed.contains { if case .plugin = $0 { return true } else { return false } },
+                       "the desktop command recorder must never see .plugin as an ordinary command")
+    }
+
     func testThePluginPhraseRoutesToThePluginCommandAndIsRisky() {
         let room = ChpRoom()
         _ = plugin.install(into: room.rig.composition)

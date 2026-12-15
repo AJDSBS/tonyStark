@@ -74,6 +74,9 @@ public enum HologramEvent: Equatable, Sendable {
     /// The gesture and voice cheat sheet, one line each; shown until `helpHidden` or a timeout.
     case helpShown([String])
     case helpHidden
+    /// A short voice-control status (wake, what was heard, result), already formatted for display.
+    /// Voice emits it through the same holographic surface as gestures so it is not a menu-bar-only input.
+    case voiceStatus(String)
 }
 
 extension IntentPresenter {

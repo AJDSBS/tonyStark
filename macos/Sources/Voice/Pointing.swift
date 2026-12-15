@@ -1,13 +1,24 @@
 import Foundation
 import Intent
 
+/// Which native input put the pointer here. While the hand is aiming it wins: "this" means the target
+/// the gesture engine is driving. Once the hand has stopped and the mouse is independently elsewhere,
+/// newer mouse samples mean the owner has taken the mouse back.
+public enum PointingSource: String, Equatable, Sendable {
+    case mouse
+    case hand
+}
+
 /// Where the user is pointing: the cursor target the gesture engine drives (or the mouse),
 /// with when it was there. Voice uses it to resolve "this", "that", "here" and "there".
 public struct PointingSample: Equatable, Sendable {
     public var point: CGPoint
     public var timestamp: Double
+    public var source: PointingSource
 
-    public init(point: CGPoint, timestamp: Double) { self.point = point; self.timestamp = timestamp }
+    public init(point: CGPoint, timestamp: Double, source: PointingSource = .mouse) {
+        self.point = point; self.timestamp = timestamp; self.source = source
+    }
 }
 
 public protocol PointingContext: AnyObject {
@@ -15,20 +26,44 @@ public protocol PointingContext: AnyObject {
     func samples(from: Double, to: Double) -> [PointingSample]
 }
 
-/// Keeps recent pointer positions; the app records one per display refresh.
+/// Keeps recent pointer positions; the app records one per display refresh. Mouse and hand samples share
+/// one timeline, but a window with any hand samples returns those alone, so voice points at the same target
+/// as the hand instead of averaging in wherever the mouse happened to be.
 public final class PointingHistory: PointingContext {
     private var buffer: [PointingSample] = []
     public let capacity: Double
 
     public init(capacity: Double = 10) { self.capacity = capacity }
 
+    /// Records the system pointer, moved by the mouse or trackpad. Kept as the fallback when the hand is not aiming.
     public func record(_ point: CGPoint, at time: Double) {
-        buffer.append(PointingSample(point: point, timestamp: time))
+        append(point, at: time, source: .mouse)
+    }
+
+    /// Records the cursor target the gesture engine is driving, live or in preview.
+    public func recordHand(_ point: CGPoint, at time: Double) {
+        append(point, at: time, source: .hand)
+    }
+
+    private func append(_ point: CGPoint, at time: Double, source: PointingSource) {
+        buffer.append(PointingSample(point: point, timestamp: time, source: source))
         if let first = buffer.firstIndex(where: { $0.timestamp >= time - capacity }), first > 0 { buffer.removeFirst(first) }
     }
 
     public func samples(from: Double, to: Double) -> [PointingSample] {
-        buffer.filter { $0.timestamp >= from && $0.timestamp <= to }
+        let window = buffer.filter { $0.timestamp >= from && $0.timestamp <= to }
+        let hand = window.filter { $0.source == .hand }
+        guard let lastHand = hand.last else { return window }
+        let mouse = window.filter { $0.source == .mouse }
+        // The system pointer is sampled even while the hand is driving it, so a newer mouse timestamp alone
+        // does not mean the owner took the mouse back. Treat the mouse as the input again only after the hand
+        // has stopped for a moment and the mouse position is meaningfully independent of where the hand left it.
+        if let lastMouse = mouse.last,
+           lastMouse.timestamp - lastHand.timestamp >= 0.15,
+           hypot(lastMouse.point.x - lastHand.point.x, lastMouse.point.y - lastHand.point.y) >= 60 {
+            return mouse
+        }
+        return hand
     }
 }
 
@@ -76,6 +111,8 @@ public struct DeicticResolver: Sendable {
         case .minimizeWindowAtPointer(let word): return at(word).map { .spoken(.minimizeWindow(at: $0)) }
         case .clickAtPointer(let word): return (word >= 0 ? at(word) : latest()).map { .click(at: $0, selectWindow: false) }
         case .scrollAtPointer(let pixels): return latest().map { .scroll(pixels, at: $0) }
+        case .zoomAtPointer(let factor): return latest().map { .zoom(factor, at: $0) }
+        case .rotateAtPointer(let radians): return latest().map { .rotate(radians, at: $0) }
         case .moveWindow(let from, let to):
             guard let a = at(from), let b = at(to), hypot(a.x - b.x, a.y - b.y) >= minimumMove else { return nil }
             return .spoken(.moveWindow(from: a, to: b))

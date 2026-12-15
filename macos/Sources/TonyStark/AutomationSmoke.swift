@@ -74,6 +74,8 @@ struct AutomationSmokeReport: Codable {
     var displayNames: [String]
     var accessibilityTrusted: Bool
     var setupWindowVisible: Bool
+    var setupVoiceButtonTitle: String
+    var setupVoiceStatus: String
     var guidedSetupVisible: Bool
     var guidedSetupShowsSteps: Bool
     var sessionStage: String
@@ -157,6 +159,8 @@ extension AppDelegate {
             displayNames: NSScreen.screens.map(\.localizedName),
             accessibilityTrusted: control.isTrusted,
             setupWindowVisible: setup.window.isVisible,
+            setupVoiceButtonTitle: setup.voiceSetupTitle,
+            setupVoiceStatus: setup.voiceStatusText,
             guidedSetupVisible: guided.isVisible,
             guidedSetupShowsSteps: guided.showsSteps,
             sessionStage: "\(session.stage)",
