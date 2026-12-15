@@ -309,6 +309,30 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(statuses.last, "DONE")
     }
 
+    func testSpokenDismissEmitsTheHolographicDismissalThatClosesHelp() {
+        let h = Harness()
+        var events: [HologramEvent] = []
+        h.pipeline.onHologram = { events.append($0) }
+        h.pipeline.controlSurface = { action in
+            if action == .showHelp { events.append(.helpShown(["help"])) }
+            return .done
+        }
+        h.play(say("jarvis show commands"), after: 1)
+        h.play(say("jarvis dismiss"), after: 1)
+        guard let help = events.firstIndex(of: .helpShown(["help"])), let dismissed = events.firstIndex(of: .dismissed) else {
+            return XCTFail("missing help or dismissal: \(events)")
+        }
+        XCTAssertLessThan(help, dismissed)
+    }
+
+    func testSpokenSpaceSwitchUsesTheSameHolographicFeedbackAsTheGesture() {
+        let h = Harness()
+        var events: [HologramEvent] = []
+        h.pipeline.onHologram = { events.append($0) }
+        h.play(say("jarvis next space"), after: 1)
+        XCTAssertTrue(events.contains(.spaceSwiped(.right)), "\(events)")
+    }
+
     func testSharedCommandExecutorAdapterDelegatesVerbatim() {
         let recorder = CommandRecorder()
         let adapter = VoiceCommandExecutorAdapter(recorder)

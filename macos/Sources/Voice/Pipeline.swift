@@ -727,6 +727,7 @@ public final class VoicePipeline {
                                                 decision: max(0, now - (decisionStartedAt ?? now))))
         }
         emit(.executed(command, outcome))
+        commandHologramFeedback(for: command, outcome: outcome)
         reset()
         if case .failed(let reason) = outcome {
             hologram("FAILED · " + Self.shortened(reason))
@@ -743,6 +744,19 @@ public final class VoicePipeline {
         hologram(Self.hologramText(for: reason))
         reset()
         if let text { say(text) }
+    }
+
+    /// Gesture-originated commands emit their visual feedback inside `IntentEngine`; voice-originated
+    /// commands reach the executor directly, so the same surface events are emitted here. Dismiss is
+    /// unconditional because it also closes Tony Stark's own transient help/panels even when the desktop
+    /// Escape cannot be injected.
+    private func commandHologramFeedback(for command: Command, outcome: CommandOutcome) {
+        if case .dismiss = command {
+            onHologram?(.dismissed)
+            return
+        }
+        if case .failed = outcome { return }
+        if case .switchSpace(let direction) = command { onHologram?(.spaceSwiped(direction)) }
     }
 
     private func hologram(_ text: String) {
