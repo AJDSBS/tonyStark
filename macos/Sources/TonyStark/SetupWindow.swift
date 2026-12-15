@@ -45,6 +45,7 @@ final class SetupWindow {
     let liveToggle = NSButton(checkboxWithTitle: "Enable live Mac control", target: nil, action: nil)
     let calibrateButton = NSButton(title: "Calibrate aiming", target: nil, action: nil)
     let captureButton = NSButton(title: "Capture target (3 seconds)", target: nil, action: nil)
+    let voiceSetupButton = NSButton(title: "Set up owner voice…", target: nil, action: nil)
     let permissionLabel = NSTextField(labelWithString: "")
     let calibrationLabel = NSTextField(wrappingLabelWithString: "")
     let sensitivity = NSSlider(value: 0.4, minValue: 0.25, maxValue: 0.65, target: nil, action: nil)
@@ -58,6 +59,8 @@ final class SetupWindow {
     private var statusLabel: NSTextField { hud.statusLabel }
     private var gestureLabel: NSTextField { hud.gestureLabel }
     private var closeTabStatus: NSTextField { hud.closeTabStatus }
+    var voiceSetupTitle: String { voiceSetupButton.title }
+    var voiceStatusText: String { voiceLabel.stringValue }
 
     init(actions: AppDelegate, hud: HUDPresenter) {
         self.actions = actions
@@ -122,7 +125,8 @@ final class SetupWindow {
         liveToggle.target = actions; liveToggle.action = #selector(AppDelegate.changeLive)
         stack.addArrangedSubview(NSStackView(views: [liveToggle, button("Pause / Esc", #selector(AppDelegate.pause))]))
         voiceLabel.widthAnchor.constraint(equalToConstant: 520).isActive = true
-        stack.addArrangedSubview(NSStackView(views: [button("Set up owner voice…", #selector(AppDelegate.showVoiceSetup)), voiceLabel]))
+        voiceSetupButton.target = actions; voiceSetupButton.action = #selector(AppDelegate.showVoiceSetup)
+        stack.addArrangedSubview(NSStackView(views: [voiceSetupButton, voiceLabel]))
         stack.addArrangedSubview(NSStackView(views: [button("Open Accessibility settings…", #selector(AppDelegate.requestAccessibility)),
                                                    button("Show this app in Finder", #selector(AppDelegate.revealApp))]))
         stack.addArrangedSubview(permissionLabel)
