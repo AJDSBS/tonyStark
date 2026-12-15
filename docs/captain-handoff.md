@@ -54,11 +54,14 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 ## History
 - Phases 0–7 built as stacked PRs, all merged into main via PR #9 (merge `ee36387`, 2026-11-26). PRs #2–#8 closed as superseded.
 - PR #10 (`057e020`): live-test pause/resume.
+- PR #14: unattended live-test automation lane for a Devin Mac (`scripts/live-test-auto.py`).
+- PR #15: voice and gesture unified as native inputs — voice runs through the shared plugin-dispatching command executor, hand-driven cursor wins deictic pointing while aiming (mouse takes back over after the hand stops), owner-only spoken surface control ("hands off/on", "show commands"), holographic voice feedback, voice first-class in setup/help/docs. Zoom/rotate are front-app shortcuts, not deictic window operations.
 - `32ef938`: LightStats slope math split into explicit loops — Xcode 27.2 SDK timed out type-checking the chained map/reduce. Watch for other long chained expressions with the same error.
 - `f824181`: launch crash fix — `Camera.framesSinceLight` started at `Int.max`, `+= 1` overflowed on the first camera frame (EXC_BREAKPOINT in `measureLight`). CI never exercises the real AVFoundation camera path.
 
-## Current state (2026-11-28 noon CT)
-- Arav's first real launch crashed (fixed in `f824181`); he's about to pull, rebuild, and start the live test. **Expect more real-hardware bugs** — first contact with the real camera, screens, mic.
+## Current state (2026-12-15)
+- Gesture + voice unification merged in PR #15. The unattended Mac lane ran green against the PR branch: 26 passed, 0 failed — packaged app, menu/setup owner-voice surface, help, privacy, no-camera behavior. What remains unproven is live camera/mic behavior: manual checks `voice.handtarget`, `voice.controlsurface` and `voice.helpholo` in `macos/scripts/live-test.steps` on Arav's Mac.
+- Arav's first real launch crashed (fixed in `f824181`); **expect more real-hardware bugs** — first contact with the real camera, screens, mic.
 - Known warning: `VideoFrameSource.swift:53` `tracks(withMediaType:)` deprecated → `loadTracks(withMediaType:)`.
 
 ## CI
