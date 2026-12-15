@@ -111,6 +111,25 @@ final class PointingTests: XCTestCase {
         XCTAssertEqual(point?.x ?? 0, 900, accuracy: 1)
     }
 
+    func testMouseTakesBackOverAfterTheHandStopsAndTheMouseIsElsewhere() {
+        let history = PointingHistory()
+        for i in 0..<30 {
+            let t = Double(i) / 60
+            history.recordHand(CGPoint(x: 100, y: 100), at: t)
+            history.record(CGPoint(x: 900, y: 700), at: t)
+        }
+        for i in 30..<45 { history.record(CGPoint(x: 900, y: 700), at: Double(i) / 60) }
+
+        let whileHandIsCurrent = history.samples(from: 0.45, to: 0.58)
+        XCTAssertTrue(whileHandIsCurrent.allSatisfy { $0.source == .hand })
+        let afterTakeover = history.samples(from: 0.45, to: 0.7)
+        XCTAssertFalse(afterTakeover.isEmpty)
+        XCTAssertTrue(afterTakeover.allSatisfy { $0.source == .mouse })
+        let point = DeicticResolver().point(for: TranscriptWord(text: "this", start: 0.5, end: 0.62), in: history)
+        XCTAssertEqual(point?.x ?? 0, 900, accuracy: 1)
+        XCTAssertEqual(point?.y ?? 0, 700, accuracy: 1)
+    }
+
     func testMovingPointerOrNoSamplesLeavesTheWordUnresolved() {
         let history = PointingHistory()
         for i in 0..<120 { history.record(CGPoint(x: Double(i) * 30, y: 0), at: Double(i) / 60) }

@@ -1,8 +1,9 @@
 import Foundation
 import Intent
 
-/// Which native input put the pointer here. When both are present the hand wins: "this" means the
-/// target the gesture engine is driving, not the stale mouse position it replaced.
+/// Which native input put the pointer here. While the hand is aiming it wins: "this" means the target
+/// the gesture engine is driving. Once the hand has stopped and the mouse is independently elsewhere,
+/// newer mouse samples mean the owner has taken the mouse back.
 public enum PointingSource: String, Equatable, Sendable {
     case mouse
     case hand
@@ -52,7 +53,17 @@ public final class PointingHistory: PointingContext {
     public func samples(from: Double, to: Double) -> [PointingSample] {
         let window = buffer.filter { $0.timestamp >= from && $0.timestamp <= to }
         let hand = window.filter { $0.source == .hand }
-        return hand.isEmpty ? window : hand
+        guard let lastHand = hand.last else { return window }
+        let mouse = window.filter { $0.source == .mouse }
+        // The system pointer is sampled even while the hand is driving it, so a newer mouse timestamp alone
+        // does not mean the owner took the mouse back. Treat the mouse as the input again only after the hand
+        // has stopped for a moment and the mouse position is meaningfully independent of where the hand left it.
+        if let lastMouse = mouse.last,
+           lastMouse.timestamp - lastHand.timestamp >= 0.15,
+           hypot(lastMouse.point.x - lastHand.point.x, lastMouse.point.y - lastHand.point.y) >= 60 {
+            return mouse
+        }
+        return hand
     }
 }
 
