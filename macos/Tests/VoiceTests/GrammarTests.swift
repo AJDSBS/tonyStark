@@ -28,6 +28,9 @@ final class GrammarTests: XCTestCase {
         XCTAssertGreaterThan(zoom, 1)
         guard case .command(.rotateAtPointer(let radians), _, _) = grammar.route("rotate left") else { return XCTFail("rotate left") }
         XCTAssertGreaterThan(radians, 0)
+        if case .command = grammar.route("zoom in on this") {
+            XCTFail("zoom shortcuts act on the focused app; they are not deictic window commands")
+        }
     }
 
     func testVoiceCanControlTheGestureSurfaceOnlyAsMetaRequests() {

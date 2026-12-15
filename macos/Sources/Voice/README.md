@@ -84,7 +84,7 @@ as gestures instead of living only in a menu.
   This is deliberate: a spoken plugin phrase cannot fall through to the desktop executor as an unsupported
   command.
 - Direct shared desktop verbs include scroll, click, Mission Control, dismiss, previous/next Space,
-  zoom in/out and rotate left/right, beside the spoken app/media/editing/window grammar.
+  zoom in/out and rotate left/right in the front app, beside the spoken app/media/editing/window grammar. These are keyboard shortcuts, not deictic window operations, so "zoom in on this" is intentionally not a command.
 - "Hands off" and "hands on" are meta requests, not ordinary commands. They remain owner-only even in a
   guest session. In the camera-off compatibility mode, help and pausing follow safe-command presence policy;
   re-arming a control input remains a standard owner decision. Resuming still runs the normal

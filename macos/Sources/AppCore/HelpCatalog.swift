@@ -45,7 +45,7 @@ public enum HelpCatalog {
             if radialItems.contains(where: { $0.action == .builtin("help") }) { out.append("Help: choose Help on the radial menu, or use the Help menu") }
         }
         if voiceEnabled {
-            out.append("Voice: say \"Jarvis, …\" to open apps, control media, scroll, edit, click, zoom or rotate, and change Spaces")
+            out.append("Voice: say \"Jarvis, …\" to open apps, control media, scroll, edit, click, zoom or rotate the front app, and change Spaces")
             out.append("Point with your hand and say \"close this\" or \"put that there\"; the hand-driven cursor is the voice target")
             out.append("Risky commands ask first: open palm (or Return) confirms, fist (or Esc) cancels")
             out.append("Voice also controls the surface: \"hands off\" pauses gestures, \"hands on\" resumes them, \"show commands\" opens this help")

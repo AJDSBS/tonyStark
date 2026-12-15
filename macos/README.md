@@ -72,7 +72,7 @@ Voice and gestures are two inputs into the same command vocabulary. Say **“Jar
 
 - **Pointing fusion:** keep aiming with your hand and say **“close this”**, **“minimize that”**, **“click here”** or **“put that there”**. `PointingHistory` gives recent hand-driven cursor samples precedence over mouse samples, so the deictic target is the thing your hand is indicating; the mouse is the fallback when no hand is aiming.
 - **Gesture confirmation:** risky commands (close/quit/delete/send/plugin commands) do not execute on voice alone. Hold an open palm to confirm or a fist to decline. Return and Esc are the accessible alternative.
-- **Command coverage:** voice covers the shared desktop verbs directly: scroll, click, Mission Control, dismiss, previous/next Space, zoom in/out, rotate left/right and window movement, in addition to apps, media, editing commands and plugin phrases.
+- **Command coverage:** voice covers the shared desktop verbs directly: scroll, click, Mission Control, dismiss, previous/next Space, zoom/rotate shortcuts in the front app, and window movement, in addition to apps, media, editing commands and plugin phrases. Zoom and rotate are not deictic window operations.
 - **Control-surface commands:** **“hands off”** pauses gesture control, **“hands on”** asks the normal readiness checks and resumes it, and **“show commands”** opens the unified help. These are owner-only meta requests; guests cannot pause or re-arm the owner's other input.
 - **Shared plugins:** a plugin phrase resolves to the same `.plugin` command as its radial wedge and is dispatched through the same permissioned `PluginHost`.
 - **Unified feedback:** wake, heard transcript, result and refusals appear as holographic toasts as well as in the Voice menu/status line.
