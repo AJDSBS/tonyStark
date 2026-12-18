@@ -1,6 +1,6 @@
 # Unattended live-test automation
 
-`macos/scripts/live-test-auto.py` is the Devin-Mac lane for the live test. It runs the parts a Mac without a camera or real microphone can honestly verify:
+`macos/scripts/live-test-auto.py` is the unattended lane for the live test. It needs no camera or mic, so it runs on any Mac (it was built for Devin's headless Macs). It runs the parts a Mac without a camera or real microphone can honestly verify:
 
 - the full Swift suite, including the headless `AppPathEndToEndTests` path through the real `AppComposition` / `AppSession`
 - simulation scorecards for gesture/cursor, universal UX, spatial pointing, Stark gestures, hologram and plugins

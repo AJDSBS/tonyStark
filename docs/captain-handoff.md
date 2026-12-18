@@ -1,6 +1,8 @@
-# Captain handoff (from Hark, 2026-11-28)
+# Captain handoff
 
-You are the **captain** for Tony Stark. Arav (GitHub aravhawk) now works with you directly in this Capy thread; Hark is stepping out. Keep this file current as the project's standing brief.
+Project record for Tony Stark: goal, history, CI notes, known gaps and the owner-voice investigation. The short working brief for coding agents is [`AGENTS.md`](../AGENTS.md); read it first. Keep both current.
+
+Project lead history: Hark (to 2026-11-28), Capy, then a Devin bot (to 2026-12-18); from 2026-12-19 a regular coding-agent thread with Arav, started from [`docs/agent-handoff-prompt.md`](agent-handoff-prompt.md). Nothing depends on Devin-hosted state any more.
 
 ## Goal
 A complete, extremely smooth Jarvis-style control system for the Mac, as close to Tony Stark's as possible:
@@ -34,7 +36,7 @@ cd macos
 export SIGN_IDENTITY="Apple Development: Gaurav Jain (P39WY8LDW8)"
 bash scripts/build-app.sh
 rm -rf "/Applications/Tony Stark.app" && ditto "build/Tony Stark.app" "/Applications/Tony Stark.app"   # adjust to build-app.sh's output path
-python3 scripts/live-test-auto.py    # unattended Devin-Mac lane
+python3 scripts/live-test-auto.py    # unattended lane, no camera needed
 bash scripts/live-test.sh            # full manual, ~114 min
 bash scripts/live-test.sh --core     # ~46 min
 bash scripts/live-test.sh --smoke    # ~30 min
@@ -54,7 +56,7 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 ## History
 - Phases 0–7 built as stacked PRs, all merged into main via PR #9 (merge `ee36387`, 2026-11-26). PRs #2–#8 closed as superseded.
 - PR #10 (`057e020`): live-test pause/resume.
-- PR #14: unattended live-test automation lane for a Devin Mac (`scripts/live-test-auto.py`).
+- PR #14: unattended live-test automation lane (originally run on a Devin Mac; runs on any Mac) (`scripts/live-test-auto.py`).
 - PR #15: voice and gesture unified as native inputs — voice runs through the shared plugin-dispatching command executor, hand-driven cursor wins deictic pointing while aiming (mouse takes back over after the hand stops), owner-only spoken surface control ("hands off/on", "show commands"), holographic voice feedback, voice first-class in setup/help/docs. Zoom/rotate are front-app shortcuts, not deictic window operations.
 - `32ef938`: LightStats slope math split into explicit loops — Xcode 27.2 SDK timed out type-checking the chained map/reduce. Watch for other long chained expressions with the same error.
 - `f824181`: launch crash fix — `Camera.framesSinceLight` started at `Int.max`, `+= 1` overflowed on the first camera frame (EXC_BREAKPOINT in `measureLight`). CI never exercises the real AVFoundation camera path.
@@ -137,6 +139,6 @@ Each result is **first-attempt FRR / modeled two-attempt FRR**, then raw imposto
 1. Support Arav's live test: fix whatever he reports, fast.
 2. Prove the unified gesture + voice path on real hardware: hand-targeted deictics, palm/fist confirmation, owner-only "hands off/on", shared plugin execution and holographic voice feedback.
 3. Owner-voice FRR down to ≤3% without raising FAR.
-4. Unattended live-test automation lane; `--smoke` is available but not yet verified in a Mac live run.
+4. `--smoke` is available but not yet verified in a Mac live run. The unattended lane now runs on Arav's Mac (or by the agent there); Devin Macs are gone.
 5. CI Xcode pinned to 27.2 in both macOS jobs ([PR #11](https://github.com/AJDSBS/tonyStark/pull/11)); `.github/workflows/macos.yml` stays (it runs tests the packaging workflow does not).
 6. Developer ID signing + notarization + first DMG/appcast when he's ready to ship.
