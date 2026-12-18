@@ -62,7 +62,7 @@ bash scripts/live-test.sh --resume   # after pausing with q / Ctrl-C
 ## Current state (2026-12-15)
 - Gesture + voice unification merged in PR #15. The unattended Mac lane ran green against the PR branch: 26 passed, 0 failed — packaged app, menu/setup owner-voice surface, help, privacy, no-camera behavior. What remains unproven is live camera/mic behavior: manual checks `voice.handtarget`, `voice.controlsurface` and `voice.helpholo` in `macos/scripts/live-test.steps` on Arav's Mac.
 - Arav's first real launch crashed (fixed in `f824181`); **expect more real-hardware bugs** — first contact with the real camera, screens, mic.
-- Known warning: `VideoFrameSource.swift:53` `tracks(withMediaType:)` deprecated → `loadTracks(withMediaType:)`.
+- The `VideoFrameSource` `tracks(withMediaType:)` deprecation warning is fixed: it now uses `loadTracks(withMediaType:)` behind a semaphore so `readAll()` stays synchronous.
 
 ## CI
 - Keep `.github/workflows/macos.yml`: in addition to the Linux Swift tests and scorecards, it runs the macOS Swift tests with real tracker fixtures. `packaging.yml` checks the app bundle, signatures and disk image; it doesn't run those tests.
