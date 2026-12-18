@@ -297,7 +297,7 @@ func archive(_ manifest: Manifest, root: URL) throws {
     print("Saved \(manifest.takes.count) recordings: \(output.path)")
     let quotedPath = output.path.replacingOccurrences(of: "'", with: "'\\''")
     print("To show the ZIP in Finder: open -R '\(quotedPath)'")
-    print("Nothing has been sent. Attach that ZIP in the Devin chat only if everyone recorded agrees. Keep it private.")
+    print("Nothing has been sent. Send that ZIP privately to Arav only if everyone recorded agrees. Keep it private.")
 }
 
 func run() throws {
